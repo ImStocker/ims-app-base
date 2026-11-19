@@ -25,6 +25,7 @@ function isEnumItemKey(key: string): boolean {
 type SavedBlock = {
   id: string;
   name: string | null;
+  title: string | null;
   type: string;
   props: AssetProps;
 };
@@ -217,26 +218,43 @@ export function extractRefactorChanges(
           from: saved_block.name ?? block_ref,
           newName: null,
           delete: true,
+          nameChanged: false,
+          title: null,
+          oldTitle: saved_block.title,
         });
         continue;
       }
 
-      if (block_change.name !== undefined) {
-        const new_name =
-          block_change.name === null || block_change.name === ''
-            ? null
-            : block_change.name;
-        const old_name = saved_block.name;
-        if ((new_name ?? null) !== (old_name ?? null)) {
-          changes.push({
-            kind: 'block',
-            blockRef: block_ref,
-            blockType: saved_block.type,
-            from: old_name ?? block_ref,
-            newName: new_name,
-            delete: false,
-          });
-        }
+      const new_name =
+        block_change.name === null || block_change.name === ''
+          ? null
+          : block_change.name;
+      const old_name = saved_block.name;
+      const name_changed =
+        block_change.name !== undefined &&
+        (new_name ?? null) !== (old_name ?? null);
+
+      const new_title =
+        block_change.title === null || block_change.title === ''
+          ? null
+          : block_change.title;
+      const old_title = saved_block.title;
+      const title_changed =
+        block_change.title !== undefined &&
+        (new_title ?? null) !== (old_title ?? null);
+
+      if (name_changed || title_changed) {
+        changes.push({
+          kind: 'block',
+          blockRef: block_ref,
+          blockType: saved_block.type,
+          from: old_name ?? block_ref,
+          newName: name_changed ? new_name : old_name,
+          delete: false,
+          nameChanged: name_changed,
+          title: title_changed ? new_title : old_title,
+          oldTitle: old_title,
+        });
       }
 
       const props_changes = toChangesList(block_change.props);

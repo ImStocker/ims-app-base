@@ -519,6 +519,7 @@ export default {
       keyRename: 'Feld "{from}" in "{to}" umbenennen',
       keyDelete: 'Feld "{from}" löschen',
       blockRename: 'Block "{from}" in "{to}" umbenennen',
+      blockTitleChange: 'Titel des Blocks "{from}" in "{to}" ändern',
       blockDelete: 'Block "{from}" löschen',
       primaryChange: 'Primärspalte auf "{value}" setzen',
       enumRename: 'Enum-Wert "{from}" in "{to}" umbenennen',

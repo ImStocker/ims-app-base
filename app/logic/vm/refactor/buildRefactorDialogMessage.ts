@@ -33,12 +33,19 @@ function describeChange(change: RefactorChange, t: RefactorMessageT): string {
             to: change.to,
           });
     case 'block':
-      return change.delete
-        ? t('assetEditor.refactor.blockDelete', { from: change.from })
-        : t('assetEditor.refactor.blockRename', {
-            from: change.from,
-            to: change.newName ?? '',
-          });
+      if (change.delete) {
+        return t('assetEditor.refactor.blockDelete', { from: change.from });
+      }
+      if (!change.nameChanged) {
+        return t('assetEditor.refactor.blockTitleChange', {
+          from: change.oldTitle ?? change.from,
+          to: change.title ?? '',
+        });
+      }
+      return t('assetEditor.refactor.blockRename', {
+        from: change.from,
+        to: change.newName ?? '',
+      });
     case 'primary':
       return t('assetEditor.refactor.primaryChange', {
         value: change.value ?? '',

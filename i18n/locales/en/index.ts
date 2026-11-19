@@ -514,6 +514,7 @@ export default {
       keyRename: 'Rename field "{from}" to "{to}"',
       keyDelete: 'Delete field "{from}"',
       blockRename: 'Rename block "{from}" to "{to}"',
+      blockTitleChange: 'Change title of block "{from}" to "{to}"',
       blockDelete: 'Delete block "{from}"',
       primaryChange: 'Set primary column to "{value}"',
       enumRename: 'Rename enum value "{from}" to "{to}"',

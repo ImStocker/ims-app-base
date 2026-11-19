@@ -524,6 +524,7 @@ export default {
       keyRename: 'Переименовать поле «{from}» в «{to}»',
       keyDelete: 'Удалить поле «{from}»',
       blockRename: 'Переименовать блок «{from}» в «{to}»',
+      blockTitleChange: 'Изменить заголовок блока «{from}» на «{to}»',
       blockDelete: 'Удалить блок «{from}»',
       primaryChange: 'Установить основную колонку «{value}»',
       enumRename: 'Переименовать значение enum «{from}» в «{to}»',

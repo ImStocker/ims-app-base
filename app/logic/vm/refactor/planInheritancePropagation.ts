@@ -11,6 +11,7 @@ import type { RefactorInheritanceChange } from './refactorTypes';
 export type ChildBlockInput = {
   id: string;
   name: string | null;
+  title: string | null;
   type: string;
   props: AssetProps;
   own: boolean;
@@ -134,7 +135,12 @@ export function planInheritancePropagation(
           entry.params.delete = true;
         } else {
           if (!block.own) continue;
-          entry.params.name = change.newName;
+          if (change.nameChanged) {
+            entry.params.name = change.newName;
+          }
+          if (change.title !== change.oldTitle) {
+            entry.params.title = change.title;
+          }
         }
       } else if (change.kind === 'primary') {
         if (Object.prototype.hasOwnProperty.call(block.props, '__primary')) {

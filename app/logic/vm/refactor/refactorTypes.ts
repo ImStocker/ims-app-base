@@ -15,6 +15,12 @@ export type RefactorBlockChange = {
   from: string;
   newName: string | null;
   delete: boolean;
+  /** Менялось ли служебное имя блока (для title-only изменений — false). */
+  nameChanged: boolean;
+  /** Новый тайтл блока (null = снят); равен `oldTitle`, если не менялся. */
+  title: string | null;
+  /** Тайтл блока до изменения — опорная точка для пропагации. */
+  oldTitle: string | null;
 };
 
 export type RefactorPrimaryChange = {
