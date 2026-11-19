@@ -242,6 +242,9 @@ export default defineComponent({
     focusEnd() {
       return this._callComponentCommand('focusEnd');
     },
+    commitValue() {
+      return this._callComponentCommand('commitValue');
+    },
     focus() {
       return this._callComponentCommand('focus');
     },

@@ -266,6 +266,9 @@ export default defineComponent({
       if (res !== false) return true;
       return this._callComponentCommand('focus');
     },
+    commitValue() {
+      return this._callComponentCommand('commitValue');
+    },
     activateChangeDifferent() {
       this.changeDifferent = true;
       this.$nextTick(() => {

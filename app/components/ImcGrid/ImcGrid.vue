@@ -408,6 +408,11 @@ export default defineComponent({
       this.previewChanges = [];
       this.hiddenInputBuffer = '';
     },
+    flushActiveEditor() {
+      if (!this.editMode || !this.focusedCell) return;
+      const comp = this.getCellRef(this.focusedCell.row, this.focusedCell.col);
+      comp?.commitValue?.();
+    },
     changeSelection(innerSelectedRanges: ImcGridSelectedRange[]) {
       this.flushPreviewValue();
       this.innerSelectedRanges = innerSelectedRanges;
@@ -636,6 +641,7 @@ export default defineComponent({
         ) {
           clicked_on_already_focused = true;
         } else {
+          this.flushActiveEditor();
           this.changeSelection([this.mouseClickContext.range]);
           this.editMode = false;
           this.hiddenInputBuffer = '';
@@ -713,6 +719,7 @@ export default defineComponent({
       wrap: boolean = false,
       extend = false,
     ) {
+      this.flushActiveEditor();
       if (!this.focusedCell) {
         this.focusedCell = {
           col: 0,
@@ -856,6 +863,7 @@ export default defineComponent({
       return !!this.focusLock;
     },
     async focusOut() {
+      this.flushActiveEditor();
       const lock = this.focusLock;
       this.focusLock = null;
       await new Promise((res) => setTimeout(res, 1));
@@ -886,6 +894,7 @@ export default defineComponent({
         this.focusLock = this.$getAppManager()
           .get(UiManager)
           .focusLock(async () => {
+            this.flushActiveEditor();
             if (this.previewValue) {
               this.flushPreviewValue();
               this.editMode = false;
