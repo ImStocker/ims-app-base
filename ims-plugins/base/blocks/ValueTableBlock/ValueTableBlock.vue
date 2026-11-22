@@ -15,12 +15,12 @@
     @mouseout="onTableMouseLeave"
   >
     <imc-grid
-      :columns="tableData.columns"
+      :columns="gridColumns"
       :rows="
         tableData.rows.map((row) => {
           return {
             id: row.id,
-            height: row.height,
+            height: localRowHeights[row.id] ?? row.height,
             values: row.columns.map((col) => {
               return {
                 field: col,
@@ -30,8 +30,8 @@
           };
         })
       "
-      :allow-resize-columns="!readonly"
-      :allow-resize-rows="!readonly"
+      :allow-resize-columns="true"
+      :allow-resize-rows="true"
       :readonly="readonly"
       :get-cell-context-menu="getCellContextMenu"
       @change-cells="changeCells($event)"
@@ -250,6 +250,11 @@ export default defineComponent({
   data() {
     return {
       clickOutside: null as SetClickOutsideCancel | null,
+      // Draft (never persisted) size overrides used while `readonly` is on:
+      // the resizers stay interactive, but the values live only here and are
+      // dropped on reload or when editing rights appear.
+      localColumnWidths: {} as Record<string, number>,
+      localRowHeights: {} as Record<string, number>,
       hoveringCell: null as {
         element: HTMLElement;
         rowId: string | null;
@@ -278,6 +283,14 @@ export default defineComponent({
     },
     tableData(): ValueTableBlockData {
       return extractValueTableBlockData(this.resolvedBlock);
+    },
+    gridColumns(): ValueTableBlockColumn[] {
+      return this.tableData.columns.map((column) => {
+        const local_width = this.localColumnWidths[column.name];
+        return typeof local_width === 'number'
+          ? { ...column, width: local_width }
+          : column;
+      });
     },
     canEditStructure() {
       return this.rights === AssetRights.FULL_ACCESS;
@@ -309,6 +322,14 @@ export default defineComponent({
   watch: {
     editMode() {
       this.changingSettingsColumnName = null;
+    },
+    readonly(val: boolean, old_val: boolean) {
+      // Draft sizes must not leak into real editing: once the block becomes
+      // editable the persisted values win again.
+      if (old_val && !val) {
+        this.localColumnWidths = {};
+        this.localRowHeights = {};
+      }
     },
   },
   unmounted() {
@@ -757,6 +778,13 @@ export default defineComponent({
       }
     },
     onColumnResize(ev: { name: string; width: number }) {
+      if (this.readonly) {
+        this.localColumnWidths = {
+          ...this.localColumnWidths,
+          [ev.name]: ev.width,
+        };
+        return;
+      }
       this.assetChanger.setBlockPropKey(
         this.resolvedBlock.assetId,
         makeBlockRef(this.resolvedBlock),
@@ -766,7 +794,13 @@ export default defineComponent({
       );
     },
     onColumnReset(ev: { name: string }) {
-      if (this.readonly) return;
+      if (this.readonly) {
+        if (!(ev.name in this.localColumnWidths)) return;
+        const new_widths = { ...this.localColumnWidths };
+        delete new_widths[ev.name];
+        this.localColumnWidths = new_widths;
+        return;
+      }
       const plain = convertAssetPropsToPlainObject(this.resolvedBlock.computed);
       const columns = (plain as any).__columns;
       if (!columns || typeof columns !== 'object') return;
@@ -780,6 +814,13 @@ export default defineComponent({
       );
     },
     onRowResize(ev: { id: string; height: number }) {
+      if (this.readonly) {
+        this.localRowHeights = {
+          ...this.localRowHeights,
+          [ev.id]: ev.height,
+        };
+        return;
+      }
       this.assetChanger.setBlockPropKey(
         this.resolvedBlock.assetId,
         makeBlockRef(this.resolvedBlock),
@@ -789,7 +830,13 @@ export default defineComponent({
       );
     },
     onRowResetHeight(ev: { id: string }) {
-      if (this.readonly) return;
+      if (this.readonly) {
+        if (!(ev.id in this.localRowHeights)) return;
+        const new_heights = { ...this.localRowHeights };
+        delete new_heights[ev.id];
+        this.localRowHeights = new_heights;
+        return;
+      }
       const plain = convertAssetPropsToPlainObject(this.resolvedBlock.computed);
       const rows = (plain as any).__rows;
       if (!rows || typeof rows !== 'object') return;
