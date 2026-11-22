@@ -20,6 +20,7 @@
         tableData.rows.map((row) => {
           return {
             id: row.id,
+            height: row.height,
             values: row.columns.map((col) => {
               return {
                 field: col,
@@ -30,12 +31,15 @@
         })
       "
       :allow-resize-columns="!readonly"
+      :allow-resize-rows="!readonly"
       :readonly="readonly"
       :get-cell-context-menu="getCellContextMenu"
       @change-cells="changeCells($event)"
       @enter="persist"
       @resize-column="onColumnResize"
       @reset-column-width="onColumnReset"
+      @resize-row="onRowResize"
+      @reset-row-height="onRowResetHeight"
       @update:selected-ranges="onSelectionUpdated"
     >
       <template
@@ -505,6 +509,7 @@ export default defineComponent({
         asset: null,
         columns: [],
         inherited: false,
+        height: null,
       };
     },
     addColumnButton(after_col_name?: string | null) {
@@ -725,12 +730,31 @@ export default defineComponent({
       ];
     },
     deleteRow(row: ValueTableBlockRowData) {
+      const plain = convertAssetPropsToPlainObject(this.resolvedBlock.computed);
+      const rows_meta = (plain as any).__rows;
+      // One op for both deletes: undo must remove the row and its meta in a
+      // single step.
+      const op = this.assetChanger.makeOpId();
       this.assetChanger.deleteBlockPropKey(
         this.resolvedBlock.assetId,
         makeBlockRef(this.resolvedBlock),
         null,
         `${row.id}`,
+        op,
       );
+      if (
+        rows_meta &&
+        typeof rows_meta === 'object' &&
+        rows_meta[row.id] !== undefined
+      ) {
+        this.assetChanger.deleteBlockPropKey(
+          this.resolvedBlock.assetId,
+          makeBlockRef(this.resolvedBlock),
+          null,
+          `__rows\\${row.id}`,
+          op,
+        );
+      }
     },
     onColumnResize(ev: { name: string; width: number }) {
       this.assetChanger.setBlockPropKey(
@@ -753,6 +777,29 @@ export default defineComponent({
         makeBlockRef(this.resolvedBlock),
         null,
         `__columns\\${ev.name}\\width`,
+      );
+    },
+    onRowResize(ev: { id: string; height: number }) {
+      this.assetChanger.setBlockPropKey(
+        this.resolvedBlock.assetId,
+        makeBlockRef(this.resolvedBlock),
+        null,
+        `__rows\\${ev.id}\\height`,
+        ev.height,
+      );
+    },
+    onRowResetHeight(ev: { id: string }) {
+      if (this.readonly) return;
+      const plain = convertAssetPropsToPlainObject(this.resolvedBlock.computed);
+      const rows = (plain as any).__rows;
+      if (!rows || typeof rows !== 'object') return;
+      const row = rows[ev.id];
+      if (!row || typeof row !== 'object' || !row.height) return;
+      this.assetChanger.deleteBlockPropKey(
+        this.resolvedBlock.assetId,
+        makeBlockRef(this.resolvedBlock),
+        null,
+        `__rows\\${ev.id}\\height`,
       );
     },
     changeCells(changes: ImcGridChangeCell[]) {
@@ -862,6 +909,15 @@ export default defineComponent({
           null,
           renamed_row_primary[0],
           new_primary_id,
+          op,
+        );
+
+        this.assetChanger.renameBlockPropKey(
+          this.resolvedBlock.assetId,
+          makeBlockRef(this.resolvedBlock),
+          null,
+          `__rows\\${renamed_row_primary[0]}`,
+          `__rows\\${new_primary_id}`,
           op,
         );
 

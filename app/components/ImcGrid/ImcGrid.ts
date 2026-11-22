@@ -24,7 +24,10 @@ import type {
 import validator from 'validator';
 import type Quill from 'quill';
 
-import type { ScrollableTableColumn } from '../ScrollableTable/ScrollableTable';
+import type {
+  ScrollableTableColumn,
+  ScrollableTableRow,
+} from '../ScrollableTable/ScrollableTable';
 import { packQuillDeltaToPropValue } from '../ImcText/ImcContent';
 import { convertHTMLToQuillDelta } from '../ImcText/utils';
 
@@ -59,7 +62,7 @@ export type ImcGridRowColumn = {
   formState: PropsFormState;
 };
 
-export type ImcGridRow = {
+export type ImcGridRow = ScrollableTableRow & {
   id: string;
   values: ImcGridRowColumn[];
 };

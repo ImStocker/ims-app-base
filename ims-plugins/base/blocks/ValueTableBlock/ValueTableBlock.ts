@@ -25,6 +25,7 @@ export type ValueTableBlockRowData = {
   asset: AssetPropValueAsset | null;
   columns: ValueTableBlockColumn[];
   inherited: boolean;
+  height: number | null;
 };
 
 export type ValueTableBlockData = {
@@ -136,6 +137,9 @@ export function extractValueTableBlockData(
       primaryValue:
         res.primary && plain_row.values ? plain_row.values[res.primary] : null,
       inherited,
+      height:
+        castAssetPropValueToInt((plain as any).__rows?.[row_id]?.height) ??
+        null,
     };
 
     res.usedRowIds.add(row_id);

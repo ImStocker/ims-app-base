@@ -6,9 +6,13 @@
       'type-has-footer': hasFooter,
     }"
     :style="{
-      '--ScrollableTable-resizerShift':
-        interactResizer && interactResizer.captured
-          ? `${interactResizer.shiftX}px`
+      '--ScrollableTable-columnShift':
+        interactWidthResizer && interactWidthResizer.captured
+          ? `${interactWidthResizer.shiftX}px`
+          : '0px',
+      '--ScrollableTable-rowShift':
+        interactRowResizer && interactRowResizer.captured
+          ? `${interactRowResizer.shiftY}px`
           : '0px',
       '--ScrollableTable-headerReservedSpace': `${tableRealHeaderReservedSpace}px`,
     }"
@@ -51,7 +55,8 @@
           class="ScrollableTable-columnResizer"
           :class="{
             'state-interact':
-              interactResizer && interactResizer.name === col.column.name,
+              interactWidthResizer &&
+              interactWidthResizer.name === col.column.name,
           }"
           @dblclick.stop="onResizerDblClick(col.column.name)"
         ></div>
@@ -95,8 +100,18 @@
             class="ScrollableTable-columnResizer"
             :class="{
               'state-interact':
-                interactResizer && interactResizer.name === col.column.name,
+                interactWidthResizer &&
+                interactWidthResizer.name === col.column.name,
             }"
+          ></div>
+          <div
+            v-if="allowResizeRows"
+            class="ScrollableTable-rowResizer"
+            :class="{
+              'state-interact':
+                interactRowResizer && interactRowResizer.id === getRowId(row),
+            }"
+            @dblclick.stop="onRowResizerDblClick(getRowId(row))"
           ></div>
         </div>
       </template>
@@ -151,7 +166,10 @@ import {
   useTemplateRef,
   type PropType,
 } from 'vue';
-import type { ScrollableTableColumn } from './ScrollableTable';
+import type {
+  ScrollableTableColumn,
+  ScrollableTableRow,
+} from './ScrollableTable';
 import type { AssetPropValue } from '../../logic/types/Props';
 import { useSlots } from 'vue';
 import {
@@ -161,6 +179,7 @@ import {
 
 const MIN_COLUMN_WIDTH = 20;
 const DEFAULT_COLUMN_WIDTH = 100;
+const MIN_ROW_HEIGHT = 30;
 
 export type ScrollableTableColumnInfo = {
   column: ScrollableTableColumn;
@@ -174,6 +193,8 @@ const $slots = useSlots();
 const $emit = defineEmits<{
   resizeColumn: [{ name: string; width: number }];
   resetColumnWidth: [{ name: string }];
+  resizeRow: [{ id: string; height: number }];
+  resetRowHeight: [{ id: string }];
 }>();
 
 const props = defineProps({
@@ -201,17 +222,21 @@ const props = defineProps({
   },
   workspaceId: { type: String, default: null },
   allowResizeColumns: { type: Boolean, default: false },
+  allowResizeRows: { type: Boolean, default: false },
 });
 
 let _scrollLeft = 0;
-// Applied snap, subtracted back when measuring the left edge.
-let appliedSnapX = 0;
 let touchScroll = null as null | { clientX: number; time: number };
 const highlightedId = ref<null | string>(null);
-const interactResizer = ref<null | {
+const interactWidthResizer = ref<null | {
   name: string;
   captured: boolean;
   shiftX: number;
+}>(null);
+const interactRowResizer = ref<null | {
+  id: string;
+  captured: boolean;
+  shiftY: number;
 }>(null);
 
 const tableBodyStyle = computed(() => {
@@ -309,8 +334,18 @@ function getHeaderCellStyle(colIndex: number) {
 function getFooterCellStyle(colIndex: number) {
   return getHeaderCellStyle(colIndex);
 }
-function getBodyCellStyle(_rowIndex: number, colIndex: number) {
-  return getHeaderCellStyle(colIndex);
+function getBodyCellStyle(rowIndex: number, colIndex: number) {
+  const res = getHeaderCellStyle(colIndex);
+
+  const row = props.rows[rowIndex];
+  const height = row ? row.height : null;
+  if (typeof height === 'number' && isFinite(height)) {
+    const fixed = Math.max(height, MIN_ROW_HEIGHT);
+    res.height = `${fixed}px`;
+    res.minHeight = `${fixed}px`;
+  }
+
+  return res;
 }
 function getRowId(row: any) {
   return typeof props.rowIdKey === 'function'
@@ -389,22 +424,6 @@ function measureHorizontalOverflow() {
   }
 }
 
-// Snaps the table left edge to a whole pixel so header/body borders align.
-function snapTableToPixelGrid(bbox: DOMRect) {
-  const table = tableRef.value;
-  if (!table) return;
-
-  const natural_left = bbox.left - appliedSnapX;
-  const frac = natural_left - Math.floor(natural_left);
-  const target = frac < 0.001 ? 0 : -frac;
-
-  if (Math.abs(target - appliedSnapX) < 0.001) return;
-
-  appliedSnapX = target;
-  table.style.marginLeft = `${target}px`;
-  table.style.marginRight = `${-target}px`;
-}
-
 function onTouchmove(e: TouchEvent) {
   if (!e.currentTarget) return;
   if (!tableRef.value) return;
@@ -451,8 +470,11 @@ function onMouseMove(e: MouseEvent) {
   if (!e.target) return;
   if (!tableRef.value) return;
 
-  const resizer = (e.target as HTMLElement).closest<HTMLElement>(
+  const column_resizer = (e.target as HTMLElement).closest<HTMLElement>(
     '.ScrollableTable-columnResizer',
+  );
+  const row_resizer = (e.target as HTMLElement).closest<HTMLElement>(
+    '.ScrollableTable-rowResizer',
   );
   const cell = (e.target as HTMLElement).closest<HTMLElement>(
     '.ScrollableTable-cell',
@@ -462,42 +484,71 @@ function onMouseMove(e: MouseEvent) {
     highlightedId.value = cell.dataset.id;
   }
 
-  if (interactResizer.value && interactResizer.value.captured) {
+  if (
+    (interactWidthResizer.value && interactWidthResizer.value.captured) ||
+    (interactRowResizer.value && interactRowResizer.value.captured)
+  ) {
     // Do nothing
   } else {
-    if (resizer && cell && cell.dataset.part === 'header') {
-      interactResizer.value = {
+    if (column_resizer && cell && cell.dataset.part === 'header') {
+      interactWidthResizer.value = {
         name: cell.dataset.name ?? '',
         captured: false,
         shiftX: 0,
       };
+      interactRowResizer.value = null;
+    } else if (row_resizer && cell && cell.dataset.part === 'body') {
+      interactRowResizer.value = {
+        id: cell.dataset.id ?? '',
+        captured: false,
+        shiftY: 0,
+      };
+      interactWidthResizer.value = null;
     } else {
-      interactResizer.value = null;
+      interactWidthResizer.value = null;
+      interactRowResizer.value = null;
     }
   }
 }
 function onMouseLeave(_e: MouseEvent) {
   highlightedId.value = null;
-  interactResizer.value = null;
+  interactWidthResizer.value = null;
+  interactRowResizer.value = null;
 }
 function onMouseDown(e: MouseEvent) {
-  if (interactResizer.value) {
-    resizerCapture(true, e.screenX, e.screenY);
+  if (interactWidthResizer.value) {
+    columnResizerCapture(true, e.screenX);
+  } else if (interactRowResizer.value) {
+    // Measure at drag start: the rendered height is the only source that is
+    // correct for both fixed and auto-height rows (see rowResizerCapture).
+    const cell = (e.target as HTMLElement).closest<HTMLElement>(
+      '.ScrollableTable-cell',
+    );
+    rowResizerCapture(
+      true,
+      e.screenY,
+      cell ? cell.getBoundingClientRect().height : undefined,
+    );
   }
 }
 
 function onResizerDblClick(name: string) {
-  resizerCapture(false);
+  columnResizerCapture(false);
   $emit('resetColumnWidth', { name });
 }
 
-let _resizerCaptureMove = null as null | ((e: MouseEvent) => void);
-let _resizeCaptureMouseUp = null as null | ((e: MouseEvent) => void);
-let _resizerCaptureRelease = null as null | (() => void);
+function onRowResizerDblClick(id: string) {
+  rowResizerCapture(false);
+  $emit('resetRowHeight', { id });
+}
 
-function resizerCapture(val: boolean, startX?: number, _startY?: number) {
-  if (_resizerCaptureRelease) {
-    _resizerCaptureRelease();
+let _columnResizerCaptureMove = null as null | ((e: MouseEvent) => void);
+let _columnResizeCaptureMouseUp = null as null | ((e: MouseEvent) => void);
+let _columnResizerCaptureRelease = null as null | (() => void);
+
+function columnResizerCapture(val: boolean, startX?: number) {
+  if (_columnResizerCaptureRelease) {
+    _columnResizerCaptureRelease();
   }
 
   if (!val) return;
@@ -510,20 +561,20 @@ function resizerCapture(val: boolean, startX?: number, _startY?: number) {
 
   const start_x_rel = get_rel_coord(startX ?? 0);
 
-  const resizer = interactResizer.value;
+  const resizer = interactWidthResizer.value;
   if (!resizer) return;
   if (resizer.captured) return;
 
   resizer.captured = true;
 
-  _resizerCaptureMove = (e: MouseEvent) => {
+  _columnResizerCaptureMove = (e: MouseEvent) => {
     const new_x_rel = get_rel_coord(e.screenX);
     const new_shift = new_x_rel - start_x_rel;
     const col = props.columns.find((c) => c.name === resizer.name);
     if (!col) return;
     resizer.shiftX = Math.max(new_shift, MIN_COLUMN_WIDTH - (col.width ?? 0));
   };
-  _resizeCaptureMouseUp = (_e: MouseEvent) => {
+  _columnResizeCaptureMouseUp = (_e: MouseEvent) => {
     const col = props.columns.find((c) => c.name === resizer.name);
     if (col && resizer.shiftX !== 0) {
       const new_width = Math.max(
@@ -536,28 +587,110 @@ function resizerCapture(val: boolean, startX?: number, _startY?: number) {
       });
     }
 
-    if (_resizerCaptureRelease) {
-      _resizerCaptureRelease();
+    if (_columnResizerCaptureRelease) {
+      _columnResizerCaptureRelease();
     }
   };
 
-  _resizerCaptureRelease = () => {
-    document.body.classList.remove('ScrollableTable-resizerCaptured');
-    if (_resizeCaptureMouseUp) {
-      document.body.removeEventListener('mouseup', _resizeCaptureMouseUp);
+  _columnResizerCaptureRelease = () => {
+    document.body.classList.remove('ScrollableTable-columnResizerCaptured');
+    if (_columnResizeCaptureMouseUp) {
+      document.body.removeEventListener('mouseup', _columnResizeCaptureMouseUp);
     }
-    if (_resizerCaptureMove) {
-      document.body.removeEventListener('mousemove', _resizerCaptureMove);
+    if (_columnResizerCaptureMove) {
+      document.body.removeEventListener('mousemove', _columnResizerCaptureMove);
     }
-    _resizerCaptureMove = null;
-    _resizeCaptureMouseUp = null;
-    _resizerCaptureRelease = null;
-    interactResizer.value = null;
+    _columnResizerCaptureMove = null;
+    _columnResizeCaptureMouseUp = null;
+    _columnResizerCaptureRelease = null;
+    interactWidthResizer.value = null;
   };
 
-  document.body.classList.add('ScrollableTable-resizerCaptured');
-  document.body.addEventListener('mouseup', _resizeCaptureMouseUp);
-  document.body.addEventListener('mousemove', _resizerCaptureMove);
+  document.body.classList.add('ScrollableTable-columnResizerCaptured');
+  document.body.addEventListener('mouseup', _columnResizeCaptureMouseUp);
+  document.body.addEventListener('mousemove', _columnResizerCaptureMove);
+}
+
+let _rowResizerCaptureMove = null as null | ((e: MouseEvent) => void);
+let _rowResizerCaptureMouseUp = null as null | ((e: MouseEvent) => void);
+let _rowResizerCaptureRelease = null as null | (() => void);
+
+function rowResizerCapture(
+  val: boolean,
+  startY?: number,
+  startHeight?: number,
+) {
+  if (_rowResizerCaptureRelease) {
+    _rowResizerCaptureRelease();
+  }
+
+  if (!val) return;
+
+  const get_rel_coord = (screen_y: number) => {
+    if (!tableRef.value) return 0;
+    const bounds = tableRef.value.getBoundingClientRect();
+    return screen_y - bounds.y;
+  };
+
+  const start_y_rel = get_rel_coord(startY ?? 0);
+
+  const resizer = interactRowResizer.value;
+  if (!resizer) return;
+  if (resizer.captured) return;
+
+  resizer.captured = true;
+
+  // Baseline comes from the DOM, not from `row.height`: that prop may be null
+  // (auto height — the default for a new row) and it also excludes the
+  // MIN_ROW_HEIGHT clamp applied by the body cell style, so props alone cannot
+  // describe what the user is actually looking at. Fall back to the prop only
+  // when the cell could not be measured.
+  const start_height = Math.max(
+    MIN_ROW_HEIGHT,
+    startHeight ??
+      props.rows.find((c) => getRowId(c) === resizer.id)?.height ??
+      MIN_ROW_HEIGHT,
+  );
+
+  _rowResizerCaptureMove = (e: MouseEvent) => {
+    const new_y_rel = get_rel_coord(e.screenY);
+    const new_shift = new_y_rel - start_y_rel;
+    resizer.shiftY = Math.max(new_shift, MIN_ROW_HEIGHT - start_height);
+  };
+  _rowResizerCaptureMouseUp = (_e: MouseEvent) => {
+    if (resizer.shiftY !== 0) {
+      const new_height = Math.max(
+        MIN_ROW_HEIGHT,
+        start_height + resizer.shiftY,
+      );
+      $emit('resizeRow', {
+        id: resizer.id,
+        height: new_height,
+      });
+    }
+
+    if (_rowResizerCaptureRelease) {
+      _rowResizerCaptureRelease();
+    }
+  };
+
+  _rowResizerCaptureRelease = () => {
+    document.body.classList.remove('ScrollableTable-rowResizerCaptured');
+    if (_rowResizerCaptureMouseUp) {
+      document.body.removeEventListener('mouseup', _rowResizerCaptureMouseUp);
+    }
+    if (_rowResizerCaptureMove) {
+      document.body.removeEventListener('mousemove', _rowResizerCaptureMove);
+    }
+    _rowResizerCaptureMove = null;
+    _rowResizerCaptureMouseUp = null;
+    _rowResizerCaptureRelease = null;
+    interactRowResizer.value = null;
+  };
+
+  document.body.classList.add('ScrollableTable-rowResizerCaptured');
+  document.body.addEventListener('mouseup', _rowResizerCaptureMouseUp);
+  document.body.addEventListener('mousemove', _rowResizerCaptureMove);
 }
 
 let elementsBoundsTracker: TrackElementBoundsHandler | null = null;
@@ -569,7 +702,6 @@ onMounted(() => {
   measureHorizontalOverflow();
   if (tableRef.value) {
     elementsBoundsTracker = trackElementBounds(tableRef.value, (bbox) => {
-      snapTableToPixelGrid(bbox);
       measureHorizontalOverflow();
       if (!tableRef.value) {
         tableRealHeaderReservedSpace.value = 0;
@@ -594,7 +726,8 @@ onUpdated(() => {
 });
 
 onUnmounted(() => {
-  resizerCapture(false);
+  columnResizerCapture(false);
+  rowResizerCapture(false);
   if (elementsBoundsTracker) {
     elementsBoundsTracker.cancel();
     elementsBoundsTracker = null;
@@ -717,13 +850,54 @@ onUnmounted(() => {
 
   &.state-interact {
     opacity: 1;
-    transform: translateX(var(--ScrollableTable-resizerShift));
+    transform: translateX(var(--ScrollableTable-columnShift));
+  }
+}
+
+.ScrollableTable-rowResizer {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  z-index: 80;
+  height: 4px;
+  bottom: -2px;
+  background: #eee;
+  transition: opacity 0.3s;
+  opacity: 0;
+  pointer-events: none;
+
+  &:before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: var(--table-resizer-hit-size);
+    transform: translateY(-50%);
+  }
+
+  &.state-interact {
+    opacity: 1;
+    transform: translateY(var(--ScrollableTable-rowShift));
   }
 }
 
 .ScrollableTable-cell[data-part='header'] .ScrollableTable-columnResizer {
   cursor: w-resize;
   pointer-events: all;
+}
+
+.ScrollableTable-cell[data-part='body'] .ScrollableTable-rowResizer {
+  cursor: n-resize;
+  pointer-events: all;
+}
+
+.ScrollableTable-cell[data-last-row='true'] .ScrollableTable-rowResizer {
+  bottom: 0;
+}
+
+.ScrollableTable-cell.state-row-editing {
+  height: auto !important;
 }
 
 .ScrollableTable-headerReservedSpace {
@@ -738,8 +912,12 @@ onUnmounted(() => {
 </style>
 
 <style>
-.ScrollableTable-resizerCaptured {
+.ScrollableTable-columnResizerCaptured {
   cursor: w-resize;
+  user-select: none;
+}
+.ScrollableTable-rowResizerCaptured {
+  cursor: n-resize;
   user-select: none;
 }
 </style>

@@ -31,11 +31,14 @@
           row-id-key="id"
           :get-body-cell-class="getBodyCellClassInner"
           :allow-resize-columns="allowResizeColumns"
+          :allow-resize-rows="allowResizeRows"
           :workspace-id="workspaceId"
           @mousedown="onMouseDown"
           @mousemove="onMouseMove"
           @resize-column="$emit('resizeColumn', $event)"
           @reset-column-width="$emit('resetColumnWidth', $event)"
+          @resize-row="$emit('resizeRow', $event)"
+          @reset-row-height="$emit('resetRowHeight', $event)"
         >
           <template
             v-for="column of columns"
@@ -51,12 +54,15 @@
           >
             <div
               class="ImcGrid-cell-body-content"
-              :class="getCellClass(rowIndex, column_index)"
-              :style="
-                isClampCellExpanded(row, column)
-                  ? { '--imc-grid-cell-lines': 'none' }
-                  : undefined
-              "
+              :class="[
+                getCellClass(rowIndex, column_index),
+                {
+                  'state-fixed-height':
+                    !!row.height &&
+                    !isCellEditMode(row, rowIndex, column_index),
+                },
+              ]"
+              :style="getClampLineStyle(rowIndex, column_index)"
             >
               <prop-field-value-stack
                 :ref="(el) => setCellRef(rowIndex, column_index, el as any)"
@@ -90,32 +96,6 @@
                   focusedCell.col === column_index
                 "
               ></slot>
-              <button
-                v-if="
-                  !isCellEditMode(row, rowIndex, column_index) &&
-                  isClampCellExpanded(row, column)
-                "
-                class="is-button is-button-icon-small ImcGrid-cell-clampToggle"
-                :title="$t('common.showLess')"
-                :aria-label="$t('common.showLess')"
-                @mousedown.stop
-                @click.stop="toggleClampCellExpanded(row, column)"
-              >
-                <i class="ri-arrow-up-s-line"></i>
-              </button>
-              <button
-                v-else-if="
-                  !isCellEditMode(row, rowIndex, column_index) &&
-                  isClampCellOverflowed(row, column)
-                "
-                class="is-button is-button-icon-small ImcGrid-cell-clampToggle"
-                :title="$t('common.showMore')"
-                :aria-label="$t('common.showMore')"
-                @mousedown.stop
-                @click.stop="toggleClampCellExpanded(row, column)"
-              >
-                <i class="ri-arrow-down-s-line"></i>
-              </button>
             </div>
           </template>
         </scrollable-table>
@@ -174,16 +154,17 @@ import type {
 } from '../../logic/types/PropsForm';
 import EditorManager from '../../logic/managers/EditorManager';
 import { type SetClickOutsideCancel, setImsClickOutside } from '../utils/ui';
+import { makeFormStateFromProps } from '../../logic/utils/assets';
+import { logicalTreeContains } from '../utils/logical-tree';
+import { isElementInteractive } from '../utils/DomElementUtils';
 import {
   trackElementSize,
   type TrackElementSizeHandler,
 } from '../../logic/utils/trackElementSize';
-import { makeFormStateFromProps } from '../../logic/utils/assets';
-import { logicalTreeContains } from '../utils/logical-tree';
-import { isElementInteractive } from '../utils/DomElementUtils';
 
 function getClickedCellCoord(e: MouseEvent): ImcGridCoord | null {
   const target = e.target as HTMLElement;
+  if (target.closest('.ScrollableTable-rowResizer')) return null;
   const cell = target.closest<HTMLElement>('.ImcGrid-cell');
   if (!cell) return null;
   const row = parseInt(cell.dataset.row ?? '0');
@@ -192,14 +173,6 @@ function getClickedCellCoord(e: MouseEvent): ImcGridCoord | null {
     row,
     col,
   };
-}
-
-function stringSetsEqual(a: Set<string>, b: Set<string>): boolean {
-  if (a.size !== b.size) return false;
-  for (const value of a) {
-    if (!b.has(value)) return false;
-  }
-  return true;
 }
 
 type MouseClickContext = {
@@ -227,6 +200,7 @@ export default defineComponent({
     columns: { type: Array<ImcGridColumn>, required: true },
     rows: { type: Array<ImcGridRow>, required: true },
     allowResizeColumns: { type: Boolean, default: false },
+    allowResizeRows: { type: Boolean, default: false },
     readonly: { type: Boolean, default: false },
     workspaceId: { type: String, default: null },
     selectedRanges: {
@@ -264,6 +238,8 @@ export default defineComponent({
   emits: [
     'resizeColumn',
     'resetColumnWidth',
+    'resizeRow',
+    'resetRowHeight',
     'changeCells',
     'enter',
     'blur',
@@ -297,11 +273,9 @@ export default defineComponent({
         column: ImcGridColumn;
         colIndex: number;
       } | null,
-      expandedClampCells: new Set<string>(),
-      clampOverflowCells: new Set<string>(),
       clampResizeTracker: null as null | TrackElementSizeHandler,
-      clampContentObserver: null as null | MutationObserver,
       clampRemeasurePlanned: false,
+      clampLineCounts: new Map<string, number>(),
     };
   },
   computed: {
@@ -330,21 +304,11 @@ export default defineComponent({
       }
     },
   },
-  // TODO: replace logic of cell expanding with normal row height resize
   mounted() {
     const root = this.$el as HTMLElement;
     this.clampResizeTracker = trackElementSize(root, () => {
       this.planClampRemeasure();
     });
-    if (typeof MutationObserver !== 'undefined') {
-      this.clampContentObserver = new MutationObserver(() => {
-        this.planClampRemeasure();
-      });
-      this.clampContentObserver.observe(root, {
-        childList: true,
-        subtree: true,
-      });
-    }
     this.planClampRemeasure();
   },
   updated() {
@@ -355,11 +319,6 @@ export default defineComponent({
       this.clampResizeTracker.cancel();
       this.clampResizeTracker = null;
     }
-    if (this.clampContentObserver) {
-      this.clampContentObserver.disconnect();
-      this.clampContentObserver = null;
-    }
-    // end TODO
     if (this.mouseClickContext) {
       this.mouseClickContext.destroy();
       this.mouseClickContext = null;
@@ -476,15 +435,8 @@ export default defineComponent({
         'state-sel-bottom': is_selected && sel_bottom,
       };
     },
-    // TODO: replace logic of cell expanding with normal row height resize
-    getClampCellKey(row: ImcGridRow, column: ImcGridColumn): string {
-      return `${row.id}:${column.name}`;
-    },
-    isClampCellExpanded(row: ImcGridRow, column: ImcGridColumn): boolean {
-      return this.expandedClampCells.has(this.getClampCellKey(row, column));
-    },
-    isClampCellOverflowed(row: ImcGridRow, column: ImcGridColumn): boolean {
-      return this.clampOverflowCells.has(this.getClampCellKey(row, column));
+    getClampCellKey(rowIndex: number, colIndex: number): string {
+      return `${rowIndex}:${colIndex}`;
     },
     isCellEditMode(
       row: ImcGridRow,
@@ -500,56 +452,69 @@ export default defineComponent({
         this.editMode
       );
     },
-    toggleClampCellExpanded(row: ImcGridRow, column: ImcGridColumn) {
-      const key = this.getClampCellKey(row, column);
-      const new_expanded = new Set(this.expandedClampCells);
-      if (new_expanded.has(key)) {
-        new_expanded.delete(key);
-      } else {
-        new_expanded.add(key);
-      }
-      this.expandedClampCells = new_expanded;
-      this.planClampRemeasure();
-    },
     planClampRemeasure() {
       if (this.clampRemeasurePlanned) return;
       this.clampRemeasurePlanned = true;
       requestAnimationFrame(() => {
         this.clampRemeasurePlanned = false;
-        this.remeasureClampOverflow();
+        this.recalculateClampLineCounts();
       });
     },
-    remeasureClampOverflow() {
+    recalculateClampLineCounts() {
       const root = this.$el as HTMLElement | null;
       if (!root) return;
       const contents = root.querySelectorAll<HTMLElement>(
-        '.ImcGrid-cell-body-content',
+        '.ImcGrid-cell-body-content.state-fixed-height',
       );
-      const overflowed = new Set<string>();
+      const next = new Map<string, number>();
       for (const content of contents) {
         const cell = content.closest<HTMLElement>('.ScrollableTable-cell');
         if (!cell) continue;
-        const key = `${cell.dataset.id ?? ''}:${cell.dataset.name ?? ''}`;
-        if (this.expandedClampCells.has(key)) {
-          if (this.clampOverflowCells.has(key)) {
-            overflowed.add(key);
-          }
-          continue;
-        }
-        for (const clamped of content.querySelectorAll<HTMLElement>(
+        const row_index = cell.dataset.row;
+        const col_index = cell.dataset.col;
+        if (row_index === undefined || col_index === undefined) continue;
+        const presenter = content.querySelector<HTMLElement>(
           '.ImcPresenter-content, .ImcMarkdownPresenter',
-        )) {
-          if (clamped.scrollHeight > clamped.clientHeight + 1) {
-            overflowed.add(key);
+        );
+        const available = content.clientHeight;
+        if (!presenter || available <= 0) continue;
+        let line_height = parseFloat(getComputedStyle(presenter).lineHeight);
+        if (!isFinite(line_height) || line_height <= 0) {
+          const range = document.createRange();
+          range.selectNodeContents(presenter);
+          const rects = range.getClientRects();
+          line_height = rects.length > 0 ? rects[0].height : 0;
+        }
+        if (!isFinite(line_height) || line_height <= 0) continue;
+        const count = Math.max(1, Math.floor((available + 1) / line_height));
+        next.set(`${row_index}:${col_index}`, count);
+      }
+      let changed = next.size !== this.clampLineCounts.size;
+      if (!changed) {
+        for (const [key, count] of next) {
+          if (this.clampLineCounts.get(key) !== count) {
+            changed = true;
             break;
           }
         }
       }
-      if (!stringSetsEqual(overflowed, this.clampOverflowCells)) {
-        this.clampOverflowCells = overflowed;
+      if (changed) {
+        this.clampLineCounts = next;
       }
     },
-    // end TODO
+    getClampLineStyle(
+      rowIndex: number,
+      colIndex: number,
+    ): Record<string, string> | undefined {
+      const row = this.rows[rowIndex];
+      if (!row || !row.height) return undefined;
+      if (this.isCellEditMode(row, rowIndex, colIndex)) return undefined;
+      const count = this.clampLineCounts.get(
+        this.getClampCellKey(rowIndex, colIndex),
+      );
+      if (!count) return undefined;
+      return { '--imc-grid-cell-lines': String(count) };
+    },
 
     onMouseDown(md_ev: MouseEvent) {
       const mousedown_coord = getClickedCellCoord(md_ev);
@@ -1333,8 +1298,16 @@ export default defineComponent({
       const cell_cl = this.getBodyCellClass
         ? this.getBodyCellClass(row, row_index, col_index)
         : null;
+      // While a cell of this row is edited, every cell of the row releases its
+      // fixed height (ScrollableTable state-row-editing): the editor dictates
+      // the height and the row grows, as in auto-height rows.
+      const editing_row =
+        !!this.focusedCell &&
+        this.focusedCell.row === row_index &&
+        this.isCellEditMode(row, row_index, this.focusedCell.col);
       const res: { [cl: string]: boolean } = {
         'ImcGrid-cell': true,
+        'state-row-editing': editing_row,
         ...this.getCellClass(row_index, col_index),
       };
       if (cell_cl) {
@@ -1357,7 +1330,6 @@ export default defineComponent({
   --imc-grid-selection-border-color: var(--color-main-yellow);
   --imc-grid-selection-overlay-color: var(--color-main-yellow);
   --imc-grid-selection-border-width: 2px;
-  --imc-grid-cell-lines: 5;
 }
 .ImcGrid-table:deep(.ImcGrid-cell) {
   user-select: none;
@@ -1382,40 +1354,19 @@ export default defineComponent({
   width: 100%;
   overflow: hidden;
 
+  &.state-fixed-height {
+    max-height: 100%;
+    align-items: center;
+    align-items: safe center;
+  }
+
   :deep(.ImcPresenter-content),
   :deep(.ImcMarkdownPresenter) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: var(--imc-grid-cell-lines);
-    line-clamp: var(--imc-grid-cell-lines);
+    -webkit-line-clamp: var(--imc-grid-cell-lines, none);
+    line-clamp: var(--imc-grid-cell-lines, none);
     overflow: hidden;
-  }
-}
-
-// Corner icon toggle that drops the per-cell line clamp ("show more") and
-// brings it back ("show less"). Rendered only when the clamped content
-// overflows. Colours, background and hover come from the standard
-// `is-button-icon-small` theme; here only the compact corner placement.
-.ImcGrid-cell-clampToggle {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 7;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  font-size: 13px;
-  justify-content: center;
-  border-radius: var(--table-border-radius, 4px) 0 0 0;
-  opacity: 0 !important;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-
-  .ImcGrid-cell-body-content:hover &,
-  &:hover,
-  &:focus-visible {
-    opacity: 1 !important;
-    pointer-events: auto;
   }
 }
 .ImcGrid-table:deep(.ImcGrid-cell) {

@@ -3,3 +3,8 @@ export type ScrollableTableColumn = {
   width?: number | undefined;
   pin?: 'left' | 'right' | undefined;
 };
+
+export type ScrollableTableRow = {
+  id: string;
+  height?: number | undefined;
+};
