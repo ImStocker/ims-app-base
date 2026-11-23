@@ -16,6 +16,11 @@ export type UserViewProp = {
   prop: string;
   width: number | null;
 };
+
+export type UserViewRow = {
+  height?: number;
+};
+
 export type UserView = {
   key: string;
   index: number;
@@ -24,6 +29,7 @@ export type UserView = {
   sort: UserViewSort[];
   filter: AssetPropValueSelection | null;
   props: UserViewProp[];
+  rows?: { [assetId: string]: UserViewRow };
 };
 
 export enum ViewType {
@@ -86,3 +92,13 @@ export const VIEW_TYPES: UserViewParams[] = [
 
 export const VIEW_TYPES_MAP: { [type: string]: UserViewParams } = {};
 VIEW_TYPES.forEach((t) => (VIEW_TYPES_MAP[t.type] = t));
+
+export function pruneViewRows(
+  rows: UserView['rows'],
+  aliveItems: readonly { id: unknown }[],
+): UserView['rows'] {
+  if (!rows) return undefined;
+  const alive = new Set(aliveItems.map((i) => i.id));
+  const kept = Object.entries(rows).filter(([id]) => alive.has(id));
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+}

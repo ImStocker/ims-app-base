@@ -35,6 +35,7 @@ import type { UserView } from '../../../components/Workspace/ViewOptions/viewUti
 import {
   ViewType,
   VIEW_TYPES_MAP,
+  pruneViewRows,
 } from '../../../components/Workspace/ViewOptions/viewUtils';
 import type { ICollectionBlockController } from '../../../../ims-plugins/base/blocks/CollectionBlock/CollectionBlockController';
 import type { ProjectContentChangeEventArg } from '#logic/types/IProjectDatabase';
@@ -439,7 +440,12 @@ export class WorkspaceCollectionPageVM
       ...((this.workspacePlainProps?.views as { [key: string]: UserView }) ??
         {}),
     };
-    new_user_views[current_key] = this.modifiedCurrentView;
+
+    const current_view = this.modifiedCurrentView;
+    new_user_views[current_key] = {
+      ...current_view,
+      rows: pruneViewRows(current_view.rows, this.assetsContent.items),
+    };
 
     await this.saveWorkspaceViews(new_user_views);
 

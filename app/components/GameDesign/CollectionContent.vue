@@ -177,6 +177,7 @@ export default defineComponent({
 
         return {
           id: asset_id,
+          height: this.controller.modifiedCurrentView.rows?.[asset_id]?.height,
           values: this.filteredColumns.map((col) => {
             return {
               field: {

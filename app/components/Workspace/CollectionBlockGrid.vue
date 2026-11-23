@@ -4,6 +4,7 @@
       v-if="rows.length > 0"
       class="CollectionBlockGrid-grid"
       :allow-resize-columns="true"
+      :allow-resize-rows="true"
       :rows="rows"
       :columns="columns"
       :get-body-cell-class="getBodyCellClass"
@@ -11,6 +12,8 @@
       :get-header-cell-context-menu="getHeaderContextMenu"
       @resize-column="onColumnResize"
       @reset-column-width="onColumnReset"
+      @resize-row="onRowResize"
+      @reset-row-height="onRowResetHeight"
       @change-cells="changeCells"
       @enter="onGridEnter"
       @handle-key="handleGridKey($event)"
@@ -323,6 +326,22 @@ export default defineComponent({
         width: null,
       };
       this.vm.changeCurrentView('props', new_props);
+    },
+    onRowResize(ev: { id: string; height: number }) {
+      this.vm.changeCurrentView('rows', {
+        ...(this.vm.modifiedCurrentView.rows ?? {}),
+        [ev.id]: { height: ev.height },
+      });
+    },
+    onRowResetHeight(ev: { id: string }) {
+      const view_rows = this.vm.modifiedCurrentView.rows;
+      if (!view_rows || !(ev.id in view_rows)) return;
+      const new_rows = { ...view_rows };
+      delete new_rows[ev.id];
+      this.vm.changeCurrentView(
+        'rows',
+        Object.keys(new_rows).length > 0 ? new_rows : undefined,
+      );
     },
 
     async changeCells(changes: ImcGridChangeCell[]) {

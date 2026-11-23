@@ -106,8 +106,10 @@ export default defineComponent({
   },
   methods: {
     isCurrentViewChanged(): boolean {
-      return this.viewOptions.some((option) =>
-        this.vm.isChangedCurrentView(option.name),
+      return (
+        this.viewOptions.some((option) =>
+          this.vm.isChangedCurrentView(option.name),
+        ) || this.vm.isChangedCurrentView('rows')
       );
     },
     saveView() {
