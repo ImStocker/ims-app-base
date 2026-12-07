@@ -93,6 +93,7 @@ import type {
   PropsFormState,
 } from '#logic/types/PropsForm';
 import AttributeTypePropEditor from '#components/Props/AttributeTypePropEditor.vue';
+import { propBlockRefactor } from './propBlockRefactor';
 import CheckboxPropEditor from '#components/Props/CheckboxPropEditor.vue';
 import StringPropEditor from '#components/Props/StringPropEditor.vue';
 import type { FieldTypeController } from '#logic/types/FieldTypeController';
@@ -204,6 +205,8 @@ export default defineComponent({
             null,
             key,
             null,
+            undefined,
+            propBlockRefactor,
           );
         } else {
           this.assetChanger.deleteBlockPropKey(
@@ -211,6 +214,8 @@ export default defineComponent({
             block_ref,
             null,
             key,
+            undefined,
+            propBlockRefactor,
           );
         }
         return;
@@ -221,6 +226,8 @@ export default defineComponent({
         null,
         key,
         value,
+        undefined,
+        propBlockRefactor,
       );
     },
     changeProps(changes: AssetProps[]) {
@@ -229,6 +236,8 @@ export default defineComponent({
         makeBlockRef(this.resolvedBlock),
         null,
         changes,
+        undefined,
+        propBlockRefactor,
       );
     },
   },

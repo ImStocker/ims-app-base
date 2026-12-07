@@ -173,6 +173,7 @@ import {
   type ValueTableBlockData,
   type ValueTableBlockRowData,
 } from './ValueTableBlock';
+import { valueTableRefactor } from './valueTableRefactor';
 import { v4 as uuidv4 } from 'uuid';
 import OverlayElement from '#components/Common/OverlayElement.vue';
 import PropsBlockProp from '../PropsBlock/PropsBlockProp.vue';
@@ -513,6 +514,7 @@ export default defineComponent({
         `${new_row_id}\\values\\${this.tableData.primary}`,
         new_row_id_val,
         op,
+        valueTableRefactor,
       );
       this.assetChanger.setBlockPropKey(
         this.resolvedBlock.assetId,
@@ -634,6 +636,7 @@ export default defineComponent({
           `__columns\\${old_name}`,
           `__columns\\${new_name}`,
           op,
+          valueTableRefactor,
         );
         for (const row of this.tableData.rows) {
           this.assetChanger.renameBlockPropKey(
@@ -653,6 +656,7 @@ export default defineComponent({
             `__primary`,
             new_name,
             op,
+            valueTableRefactor,
           );
         }
         if (this.hoveringCell?.colName === old_name) {
@@ -670,6 +674,7 @@ export default defineComponent({
           `__columns\\${new_name}\\title`,
           new_title,
           op,
+          valueTableRefactor,
         );
       }
     },
@@ -710,6 +715,7 @@ export default defineComponent({
         null,
         `__columns\\${column.name}`,
         op,
+        valueTableRefactor,
       );
       for (const row of this.tableData.rows) {
         this.assetChanger.deleteBlockPropKey(
@@ -728,6 +734,7 @@ export default defineComponent({
           `__primary`,
           null,
           op,
+          valueTableRefactor,
         );
       }
     },
@@ -762,6 +769,7 @@ export default defineComponent({
         null,
         `${row.id}`,
         op,
+        valueTableRefactor,
       );
       if (
         rows_meta &&
@@ -774,6 +782,7 @@ export default defineComponent({
           null,
           `__rows\\${row.id}`,
           op,
+          valueTableRefactor,
         );
       }
     },
@@ -957,6 +966,7 @@ export default defineComponent({
           renamed_row_primary[0],
           new_primary_id,
           op,
+          valueTableRefactor,
         );
 
         this.assetChanger.renameBlockPropKey(
@@ -966,6 +976,7 @@ export default defineComponent({
           `__rows\\${renamed_row_primary[0]}`,
           `__rows\\${new_primary_id}`,
           op,
+          valueTableRefactor,
         );
 
         if (this.hoveringCell?.rowId === renamed_row_primary[0]) {

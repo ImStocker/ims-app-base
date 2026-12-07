@@ -1,7 +1,6 @@
 import type { IAppManager } from '../managers/IAppManager';
 import CreatorAssetManager from '../managers/CreatorAssetManager';
 import type {
-  AssetChangeBatchOpDTO,
   AssetForEdit,
   AssetQueryWhere,
   AssetReferenceEntity,
@@ -24,19 +23,6 @@ import {
 } from '../types/Props';
 import { AssetRights } from '../types/Rights';
 import type { AssetChanger, BlockCursor } from '../types/AssetChanger';
-import { extractRefactorChanges } from './refactor/detectRefactorChanges';
-import {
-  planInheritancePropagation,
-  type InheritancePropagationPlan,
-} from './refactor/planInheritancePropagation';
-import {
-  buildEnumReplaceRequest,
-  buildRefactorDialogMessage,
-} from './refactor/buildRefactorDialogMessage';
-import type {
-  RefactorEnumChange,
-  RefactorInheritanceChange,
-} from './refactor/refactorTypes';
 import ProjectManager from '../managers/ProjectManager';
 import { assert } from '../utils/typeUtils';
 import {
@@ -45,7 +31,6 @@ import {
   isAssetBlockTitleSyncedWithName,
 } from '../utils/stringUtils';
 import ConfirmDialog from '../../components/Common/ConfirmDialog.vue';
-import ConfirmPropagateRenameDialog from '../../components/Common/ConfirmPropagateRenameDialog.vue';
 import type {
   ApiRequestList,
   ApiResultListWithTotal,
@@ -95,12 +80,6 @@ export class AssetBlockEditorVM implements IProjectContext, IEditorVM {
   editorContextForAssetRequest: EditorContextForAssetRequested | null = null;
   private _mountedComponents = new Map<string, IAssetBlockComponent>();
   historyModeVM: AssetHistoryVM | null = null;
-  /**
-   * `changeId` отдельных вызовов пропагации (сейчас — enum-замена), которые
-   * шли вне общего сейва. Хранятся, чтобы откат можно было выполнить
-   * цепочкой: сначала пропагация, затем само сохранение.
-   */
-  propagatedChangeIds: string[] = [];
 
   static CreateInstance(
     appManager: IAppManager,
@@ -399,196 +378,17 @@ export class AssetBlockEditorVM implements IProjectContext, IEditorVM {
   async redo(): Promise<void> {
     await this.assetChanger.redo();
   }
-
-  /**
-   * Сохраняет изменения.
-   *
-   * Если в сохраняемом батче есть изменения, попадающие под рефакторинг
-   * (переименование/удаление ключей PropBlock, PropsBlock, ValueTableBlock,
-   * переименование элемента enum), а затрагиваемые элементы существуют —
-   * спрашивает пользователя: «Изменить во всех» / «Изменить в текущем» /
-   * «Отмена».
-   *
-   * При «Изменить во всех» операции пропагации по наследованию уходят тем же
-   * вызовом `assetsChangeBatch`, что и сохранение: одна транзакция и один
-   * `changeId`. Enum-пропагация идёт отдельным вызовом `assetsChangeReplace`
-   * (сервер сам ищет потребителей значений) — см. `propagatedChangeIds`.
-   *
-   * @returns `false` — сохранение не выполнено (нет изменений либо отмена).
-   */
   async saveChanges(): Promise<boolean> {
     if (!this.assetFull) {
       return false;
     }
 
-    const refactor = await this._prepareRefactorPropagation();
-    if (refactor === null) {
-      // Пользователь отменил сохранение.
-      return false;
-    }
-
-    const res = await this.assetChanger.saveChanges(refactor.ops);
+    const res = await this.assetChanger.saveChanges();
 
     this.historyModeVM = null;
-    if (!res) {
-      return false;
-    }
-
-    if (refactor.enumChanges.length > 0) {
-      await this._propagateEnumChanges(refactor.enumChanges);
-    }
-    return true;
+    return res;
   }
 
-  /**
-   * Детектит рефакторинг-изменения в сохраняемом батче и, если есть кого
-   * менять, показывает диалог выбора объёма.
-   *
-   * @returns `null` — пользователь отменил сохранение;
-   *          `{ops, enumChanges}` — что отправить вместе с сохранением.
-   */
-  private async _prepareRefactorPropagation(): Promise<{
-    ops: AssetChangeBatchOpDTO[];
-    enumChanges: RefactorEnumChange[];
-  } | null> {
-    const asset_full = this.assetFull;
-    if (!asset_full) {
-      return { ops: [], enumChanges: [] };
-    }
-
-    const changes = extractRefactorChanges({
-      assetFull: asset_full,
-      changes: this.assetChanger.getOptimizedSaveBatch(asset_full.id),
-    });
-    if (changes.length === 0) {
-      return { ops: [], enumChanges: [] };
-    }
-
-    const inheritance_changes: RefactorInheritanceChange[] = [];
-    const enum_changes: RefactorEnumChange[] = [];
-    for (const change of changes) {
-      if (change.kind === 'enum') {
-        enum_changes.push(change);
-      } else {
-        inheritance_changes.push(change);
-      }
-    }
-
-    // Пропагация по наследованию имеет смысл только при наличии потомков.
-    let plan: InheritancePropagationPlan = {
-      ops: [],
-      affectedChildIds: [],
-      skippedRightsChildIds: [],
-    };
-    if (
-      inheritance_changes.length > 0 &&
-      (await this._countChildrenAssets()) > 0
-    ) {
-      const children = (
-        await this.getAssetInstancesList({
-          where: { typeids: asset_full.id },
-        })
-      ).list;
-      plan = planInheritancePropagation(inheritance_changes, children);
-    }
-
-    const has_inheritance_targets = plan.affectedChildIds.length > 0;
-    const has_enum_targets = enum_changes.length > 0;
-    if (!has_inheritance_targets && !has_enum_targets) {
-      // Пропагировать нечего: сохраняем только текущий ассет, без диалога.
-      return { ops: [], enumChanges: [] };
-    }
-
-    const answer = await this.appManager
-      .get(DialogManager)
-      .show(ConfirmPropagateRenameDialog, {
-        header: this.appManager.$t(
-          has_inheritance_targets
-            ? 'assetEditor.refactor.header'
-            : 'assetEditor.refactor.headerEnum',
-        ),
-        message: buildRefactorDialogMessage({
-          changes,
-          affectedCount: plan.affectedChildIds.length,
-          skippedCount: plan.skippedRightsChildIds.length,
-          hasEnum: has_enum_targets,
-          t: (key, params) => this.appManager.$t(key, params as any),
-        }),
-        allCaption: this.appManager.$t('assetEditor.refactor.applyAll'),
-        currentCaption: this.appManager.$t('assetEditor.refactor.applyCurrent'),
-      });
-
-    if (answer === 'cancel') {
-      return null;
-    }
-    if (answer !== 'all') {
-      // 'current' либо диалог закрыт без явного выбора — сохраняем как есть.
-      return { ops: [], enumChanges: [] };
-    }
-    return { ops: plan.ops, enumChanges: enum_changes };
-  }
-
-  private async _countChildrenAssets(): Promise<number> {
-    const asset_full = this.assetFull;
-    if (!asset_full) return 0;
-    const res = await this.appManager
-      .get(CreatorAssetManager)
-      .getAssetsView<{ id: string }>({
-        select: ['id'],
-        where: { typeids: asset_full.id },
-      });
-    return res.total;
-  }
-
-  /**
-   * Enum-пропагация: сервер сам находит потребителей значений
-   * `{Enum, Name}` и заменяет их на `{Enum, Name, Title}`.
-   *
-   * Идёт отдельным вызовом (и отдельным `changeId`) — при падении сохранение
-   * уже применено, поэтому ошибка показывается явно, а `changeId`
-   * сохраняется в `propagatedChangeIds` для отката цепочкой.
-   */
-  private async _propagateEnumChanges(
-    enum_changes: RefactorEnumChange[],
-  ): Promise<void> {
-    const asset_full = this.assetFull;
-    if (!asset_full) return;
-    const creator_asset_manager = this.appManager.get(CreatorAssetManager);
-    let changed_count = 0;
-    for (const change of enum_changes) {
-      try {
-        const res = await creator_asset_manager.changeAssetsReplace(
-          buildEnumReplaceRequest(asset_full.id, change),
-        );
-        if (res.changeId) {
-          this.propagatedChangeIds.push(res.changeId);
-        }
-        changed_count += res.ids.length;
-      } catch (err) {
-        console.error('AssetBlockEditor: propagate enum change', err);
-        this.appManager
-          .get(UiManager)
-          .showError(this.appManager.$t('assetEditor.refactor.propagateError'));
-        return;
-      }
-    }
-    if (changed_count > 0) {
-      this.appManager.get(UiManager).showSuccess(
-        this.appManager.$t('assetEditor.refactor.propagateDone', {
-          count: changed_count,
-        }),
-      );
-    }
-  }
-
-  /**
-   * Переименование сервисного имени блока.
-   *
-   * Раньше метод размножал переименование в детей отдельным прямым вызовом
-   * `changeAssets` — мимо истории, мимо диалога и безусловно. Теперь rename
-   * попадает в общий батч и проходит единый механизм рефакторинга в
-   * `saveChanges` (диалог + одна транзакция с сохранением).
-   */
   async changeBlockServiceName(
     block: ResolvedAssetBlock,
     new_name: string | null,
@@ -863,10 +663,6 @@ export class AssetBlockEditorVM implements IProjectContext, IEditorVM {
     return this.appManager
       .get(CreatorAssetManager)
       .checkHasChildrenViaCache(assetId);
-  }
-
-  getChildrenAssets(assetId: string) {
-    return this.appManager.get(CreatorAssetManager).getChildrenAssets(assetId);
   }
 
   isBlockSelected(block_id: string): boolean {
@@ -1219,14 +1015,16 @@ export class AssetBlockEditorVM implements IProjectContext, IEditorVM {
           last_index = getNextIndexWithTimestamp(last_index);
         }
         let block_name: string | null = null;
-        let block_title: string | null = entry.title;
+        let block_title: string | null = entry.title ?? null;
         if (entry.name) {
           if (existing) {
             block_name = generateNextUniqueNameNumber(
               entry.name,
               (name: string) => !this.getBlockByName(name),
             );
-            if (isAssetBlockTitleSyncedWithName(entry.title, entry.name)) {
+            if (
+              isAssetBlockTitleSyncedWithName(entry.title ?? null, entry.name)
+            ) {
               block_title = getSyncedAssetBlockTitleFromName(block_name);
             }
           } else {

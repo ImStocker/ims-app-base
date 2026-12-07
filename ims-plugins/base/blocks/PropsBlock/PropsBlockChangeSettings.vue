@@ -128,6 +128,7 @@ import type {
   PropsFormState,
 } from '#logic/types/PropsForm';
 import AttributeTypePropEditor from '#components/Props/AttributeTypePropEditor.vue';
+import { propsBlockRefactor } from './propsBlockRefactor';
 import CheckboxPropEditor from '#components/Props/CheckboxPropEditor.vue';
 import type { FieldTypeController } from '#logic/types/FieldTypeController';
 import CaptionString from '#components/Common/CaptionString.vue';
@@ -267,6 +268,8 @@ export default defineComponent({
         null,
         key,
         value,
+        undefined,
+        propsBlockRefactor,
       );
     },
     moveField(offset: number) {
@@ -318,6 +321,8 @@ export default defineComponent({
         makeBlockRef(this.resolvedBlock),
         null,
         changes,
+        undefined,
+        propsBlockRefactor,
       );
     },
   },

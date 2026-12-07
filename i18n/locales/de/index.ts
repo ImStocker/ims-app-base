@@ -500,32 +500,6 @@ export default {
     propsBlockChildrenDeleteHeader: 'Vorlagenelement-Eigenschaft löschen',
     propsBlockChildrenDeleteBody:
       'Die Eigenschaft wird in allen Instanzen dieser Vorlage gelöscht. Möchtest du wirklich fortfahren?',
-    propsBlockPropagateRenameAll: 'Für alle',
-    propsBlockPropagateRenameCurrent: 'Nur für aktuelles',
-    refactor: {
-      header: 'Die Änderung betrifft untergeordnete Elemente',
-      headerEnum: 'Die Änderung betrifft andere Projektelemente',
-      applyAll: 'Auf alle anwenden',
-      applyCurrent: 'Nur auf aktuelles anwenden',
-      moreChanges: '…und {count} weitere Änderungen',
-      childrenCount:
-        'Die Änderung wird auf {count} untergeordnete Elemente angewendet.',
-      skippedRights:
-        '{count} Elemente werden wegen Berechtigungen übersprungen.',
-      enumTargets:
-        'Die Änderung wird auf alle Projektelemente angewendet, die diesen Enum-Wert verwenden.',
-      keyRename: 'Feld "{from}" in "{to}" umbenennen',
-      keyDelete: 'Feld "{from}" löschen',
-      blockRename: 'Block "{from}" in "{to}" umbenennen',
-      blockTitleChange: 'Titel des Blocks "{from}" in "{to}" ändern',
-      blockDelete: 'Block "{from}" löschen',
-      primaryChange: 'Primärspalte auf "{value}" setzen',
-      enumRename: 'Enum-Wert "{from}" in "{to}" umbenennen',
-      enumTitleChange: 'Titel des Enum-Werts "{name}" ändern',
-      propagateDone: 'Änderungen auf {count} Elemente angewendet',
-      propagateError:
-        'Das Asset wurde gespeichert, aber verwandte Elemente wurden nicht aktualisiert',
-    },
     propsBlockFieldType: 'Typ',
     embedBlockAddDialogHeader: 'Eingebettetes Dokument einfügen',
     embedBlockLinkAnyPlaceholder:
@@ -784,6 +758,23 @@ export default {
     },
     plan: {
       milestoneHoverName: 'Meilenstein: {name}',
+    },
+  },
+  refactor: {
+    dialog: {
+      header: 'Refactor-Konflikt',
+      message: 'Die Änderung steht mit diesen Elementen in Konflikt:',
+      cancel: 'Abbrechen',
+      applySelf: 'Nur auf dieses Element',
+      applyAll: 'Auf alle anwenden',
+    },
+    errors: {
+      hasChildren:
+        'Kind-Elemente konnten nicht geprüft werden — die Änderungen wurden nicht übernommen',
+      contextLoad:
+        'Kind-Elemente konnten nicht geladen werden — die Änderungen wurden nicht übernommen',
+      rollback:
+        'Änderung(en) konnte(n) auf dem Server nicht rückgängig gemacht werden ({ids}) — einige Elemente enthalten die Änderungen möglicherweise noch',
     },
   },
   assetLinksDialog: {

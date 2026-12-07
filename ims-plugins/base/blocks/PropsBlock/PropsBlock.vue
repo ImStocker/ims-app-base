@@ -46,6 +46,7 @@
 import { type PropType, defineComponent } from 'vue';
 import PropsBlockSheet from './PropsBlockSheet.vue';
 import type { PropsBlockExtractedEntries2 } from './PropsBlock';
+import { propsBlockRefactor } from './propsBlockRefactor';
 import {
   extractPropsBlockEntries2,
   extractPropsFormState,
@@ -258,6 +259,7 @@ export default defineComponent({
           key,
           new_prop_key,
           op,
+          propsBlockRefactor,
         );
         this.assetChanger.renameBlockPropKey(
           this.resolvedBlock.assetId,
@@ -266,6 +268,7 @@ export default defineComponent({
           `__props\\${key}`,
           `__props\\${new_prop_key}`,
           op,
+          propsBlockRefactor,
         );
         this.assetChanger.setBlockPropKey(
           this.resolvedBlock.assetId,
@@ -274,6 +277,7 @@ export default defineComponent({
           `__props\\${new_prop_key}\\title`,
           new_title,
           op,
+          propsBlockRefactor,
         );
         if (this.$refs['sheet']) {
           (this.$refs['sheet'] as any).onPropKeyRenamed(key, new_prop_key);
@@ -289,6 +293,7 @@ export default defineComponent({
           `__props\\${key}\\title`,
           new_title,
           op,
+          propsBlockRefactor,
         );
       }
     },
@@ -328,6 +333,7 @@ export default defineComponent({
         key,
         new_name,
         op,
+        propsBlockRefactor,
       );
       this.assetChanger.renameBlockPropKey(
         this.resolvedBlock.assetId,
@@ -336,6 +342,7 @@ export default defineComponent({
         `__props\\${key}`,
         `__props\\${new_name}`,
         op,
+        propsBlockRefactor,
       );
       this.assetChanger.deleteBlockPropKey(
         this.resolvedBlock.assetId,
@@ -343,6 +350,7 @@ export default defineComponent({
         null,
         `__props\\${key}\\name`,
         op,
+        propsBlockRefactor,
       );
       this.assetChanger.setBlockPropKey(
         this.resolvedBlock.assetId,
@@ -351,6 +359,7 @@ export default defineComponent({
         `__props\\${new_name}\\name`,
         new_name_raw,
         op,
+        propsBlockRefactor,
       );
       if (this.$refs['sheet']) {
         (this.$refs['sheet'] as any).onPropKeyRenamed(key, new_name);
@@ -367,6 +376,7 @@ export default defineComponent({
         null,
         [key, `__props\\${key}`],
         op,
+        propsBlockRefactor,
       );
     },
     getPropValue(key: string): AssetPropsPlainObjectValue {

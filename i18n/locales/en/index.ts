@@ -497,30 +497,6 @@ export default {
     propsBlockChildrenDeleteHeader: 'Delete template element property',
     propsBlockChildrenDeleteBody:
       'Property will be deelted in all instances of this template. Are you sure want to continue?',
-    propsBlockPropagateRenameAll: 'For all',
-    propsBlockPropagateRenameCurrent: 'Only for current',
-    refactor: {
-      header: 'The change will affect child elements',
-      headerEnum: 'The change will affect other project elements',
-      applyAll: 'Apply to all',
-      applyCurrent: 'Apply to current only',
-      moreChanges: '...and {count} more changes',
-      childrenCount: 'The change will be applied to {count} child elements.',
-      skippedRights: '{count} elements will be skipped due to permissions.',
-      enumTargets:
-        'The change will be applied to all project elements that use this enum value.',
-      keyRename: 'Rename field "{from}" to "{to}"',
-      keyDelete: 'Delete field "{from}"',
-      blockRename: 'Rename block "{from}" to "{to}"',
-      blockTitleChange: 'Change title of block "{from}" to "{to}"',
-      blockDelete: 'Delete block "{from}"',
-      primaryChange: 'Set primary column to "{value}"',
-      enumRename: 'Rename enum value "{from}" to "{to}"',
-      enumTitleChange: 'Change title of enum value "{name}"',
-      propagateDone: 'Changes applied to {count} elements',
-      propagateError:
-        'The asset was saved, but related elements were not updated',
-    },
     embedBlockAddDialogHeader: 'Insert embedded document',
     embedBlockLinkAnyPlaceholder:
       'Enter link to the document (Google Docs, Miro, Figma and etc.)',
@@ -776,6 +752,23 @@ export default {
     },
     plan: {
       milestoneHoverName: 'Milestone: {name}',
+    },
+  },
+  refactor: {
+    dialog: {
+      header: 'Refactor conflict',
+      message: 'The change conflicts with these assets:',
+      cancel: 'Cancel',
+      applySelf: 'Only this asset',
+      applyAll: 'Apply to all',
+    },
+    errors: {
+      hasChildren:
+        'Failed to check for child elements — the changes were not applied to them',
+      contextLoad:
+        'Failed to load child elements — the changes were not applied to them',
+      rollback:
+        'Failed to revert change(s) on the server ({ids}) — some elements may still contain the changes',
     },
   },
   assetLinksDialog: {

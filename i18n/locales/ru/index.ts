@@ -507,29 +507,6 @@ export default {
     propsBlockChildrenDeleteHeader: 'Удаление свойства в шаблоне',
     propsBlockChildrenDeleteBody:
       'Свойство будет удалено из всех экземплярах данного шаблона. Вы уверены, что хотите продолжить?',
-    propsBlockPropagateRenameAll: 'Для всех',
-    propsBlockPropagateRenameCurrent: 'Только для текущего',
-    refactor: {
-      header: 'Изменение затронет дочерние элементы',
-      headerEnum: 'Изменение затронет другие элементы проекта',
-      applyAll: 'Изменить во всех',
-      applyCurrent: 'Изменить в текущем',
-      moreChanges: '…и ещё изменений: {count}',
-      childrenCount: 'Изменение будет применено к дочерним элементам: {count}.',
-      skippedRights: 'Элементов будет пропущено из-за прав доступа: {count}.',
-      enumTargets:
-        'Изменение будет применено ко всем элементам проекта, использующим это значение enum.',
-      keyRename: 'Переименовать поле «{from}» в «{to}»',
-      keyDelete: 'Удалить поле «{from}»',
-      blockRename: 'Переименовать блок «{from}» в «{to}»',
-      blockTitleChange: 'Изменить заголовок блока «{from}» на «{to}»',
-      blockDelete: 'Удалить блок «{from}»',
-      primaryChange: 'Установить основную колонку «{value}»',
-      enumRename: 'Переименовать значение enum «{from}» в «{to}»',
-      enumTitleChange: 'Изменить заголовок значения enum «{name}»',
-      propagateDone: 'Изменения применены к элементам: {count}',
-      propagateError: 'Ассет сохранён, но связанные элементы не обновлены',
-    },
     propsBlockFieldType: 'Тип',
     embedBlockAddDialogHeader: 'Добавить встраиваемый документ',
     embedBlockLinkAnyPlaceholder:
@@ -787,6 +764,23 @@ export default {
     },
     plan: {
       milestoneHoverName: 'Контрольная точка: {name}',
+    },
+  },
+  refactor: {
+    dialog: {
+      header: 'Конфликт рефакторинга',
+      message: 'Изменение конфликтует со следующими ассетами:',
+      cancel: 'Отмена',
+      applySelf: 'Только к текущему',
+      applyAll: 'Применить ко всем',
+    },
+    errors: {
+      hasChildren:
+        'Не удалось проверить наличие дочерних элементов — изменения к ним не применены',
+      contextLoad:
+        'Не удалось загрузить дочерние элементы — изменения к ним не применены',
+      rollback:
+        'Не удалось отменить изменение на сервере ({ids}) — часть элементов могла сохранить изменения',
     },
   },
   assetLinksDialog: {
