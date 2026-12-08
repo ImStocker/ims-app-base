@@ -18,8 +18,9 @@
       </div>
       <div
         class="PropBlockChangeSettings-header-key"
-        :title="key"
-        @dblclick="$emit('changeServiceName')"
+        :class="{ 'state-inherited': isInherited }"
+        :title="isInherited ? $t('assetEditor.serviceNameInherited') : key"
+        @dblclick="requestChangeServiceName"
       >
         <i
           class="ri-price-tag-3-fill PropBlockChangeSettings-header-key-icon"
@@ -134,6 +135,11 @@ export default defineComponent({
     canRename(): boolean {
       return true;
     },
+    isInherited(): boolean {
+      // Mirrors EditorBlock.isInherited / PropBlock.isInherited: only the
+      // inherited layer tells whether the service name comes from a parent.
+      return !!this.resolvedBlock.inherited;
+    },
     title(): string {
       return (
         this.resolvedBlock.title ??
@@ -194,6 +200,10 @@ export default defineComponent({
     },
   },
   methods: {
+    requestChangeServiceName() {
+      if (this.isInherited) return;
+      this.$emit('changeServiceName');
+    },
     setFieldParam(param: string, value: AssetPropValue) {
       const key = `__${param}`;
       const block_ref = makeBlockRef(this.resolvedBlock);
@@ -278,6 +288,10 @@ $padding-aside: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
+
+  &.state-inherited {
+    cursor: default;
+  }
 }
 
 .PropBlockChangeSettings-header-key-icon {

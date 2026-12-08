@@ -1,4 +1,5 @@
 import type { AssetPropWhere } from '../../../logic/types/PropsWhere';
+import type { AssetProps } from '../../../logic/types/Props';
 import {
   TREE_PRESENTER_ROOT_STATE_ID,
   type TreePresenterItem,
@@ -29,6 +30,11 @@ import type { ProjectContentChangeEventArg } from '#logic/types/IProjectDatabase
 import type { AnalyzedAssetSearchWhere } from '../../../logic/project-sub-contexts/Assets/analyzeAssetSearchWhere';
 import analyzeAssetSearchWhere from '../../../logic/project-sub-contexts/Assets/analyzeAssetSearchWhere';
 
+export type ProjectTreePresenterFindOptions = {
+  wholeProp?: boolean;
+  ignoreCase?: boolean;
+};
+
 export type ProjectTreePresenterVMOptions = {
   assetWhere: AssetPropWhere;
   showWorkspaceTree: boolean;
@@ -39,6 +45,8 @@ export type ProjectTreePresenterVMOptions = {
   allowDragChange: boolean;
   allowSelectWorkspaces: boolean;
   additionalOptions: AssetForSelection[];
+  find?: AssetProps | null;
+  findOptions?: ProjectTreePresenterFindOptions | null;
 };
 
 export function getDefaultProjectTreePresenterVMOptions(): ProjectTreePresenterVMOptions {
@@ -52,6 +60,8 @@ export function getDefaultProjectTreePresenterVMOptions(): ProjectTreePresenterV
     allowDragChange: false,
     allowSelectWorkspaces: true,
     additionalOptions: [],
+    find: null,
+    findOptions: null,
   };
 }
 
@@ -150,6 +160,24 @@ export class ProjectTreePresenterVM extends ProjectTreePresenterBaseVM {
       this._options.showAssetContent = set.showAssetContent;
       need_reload = true;
     }
+    if (set.find !== undefined) {
+      const changed =
+        JSON.stringify(set.find ?? null) !==
+        JSON.stringify(this._options.find ?? null);
+      if (changed) {
+        this._options.find = set.find;
+        need_reload = true;
+      }
+    }
+    if (set.findOptions !== undefined) {
+      const changed =
+        JSON.stringify(set.findOptions ?? null) !==
+        JSON.stringify(this._options.findOptions ?? null);
+      if (changed) {
+        this._options.findOptions = set.findOptions;
+        need_reload = true;
+      }
+    }
     if (need_reload) {
       this.forgetChildren(TREE_PRESENTER_ROOT_STATE_ID);
     }
@@ -169,15 +197,41 @@ export class ProjectTreePresenterVM extends ProjectTreePresenterBaseVM {
   }
 
   private async _loadAssets(where: AssetPropWhere) {
-    const assets = (
-      await this.appManager.get(CreatorAssetManager).getAssetShortsList({
-        where,
-      })
-    ).list;
+    const find = this._options.find;
+    const hasFind = !!find && Object.keys(find).length > 0;
+    const creator = this.appManager.get(CreatorAssetManager);
+
+    const whereForFind: AssetPropWhere = { ...where };
+    delete (whereForFind as any).query;
+
+    const [byWhere, byFind] = await Promise.all([
+      creator.getAssetShortsList({ where }),
+      hasFind
+        ? creator.findAssets({
+            where: whereForFind,
+            find,
+            options: this._options.findOptions ?? undefined,
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const assets: AssetShort[] = [...byWhere.list];
+    if (byFind) {
+      const seen = new Set(assets.map((a) => a.id));
+      for (const id of byFind.ids) {
+        if (seen.has(id)) continue;
+        const short = byFind.objects.assetShorts[id];
+        if (short) {
+          assets.push(short as AssetShort);
+          seen.add(id);
+        }
+      }
+    }
+
     const assets_with_image = assets.filter((a) => a.hasImage);
-    await this.appManager
-      .get(CreatorAssetManager)
-      .requestAssetPreviewInCacheList(assets_with_image.map((a) => a.id));
+    await creator.requestAssetPreviewInCacheList(
+      assets_with_image.map((a) => a.id),
+    );
 
     return assets;
   }

@@ -4,6 +4,7 @@ import type {
   AssetBlockParamsDTO,
   AssetChangeContent,
   AssetForEdit,
+  AssetLink,
   AssetPropsParamsDTO,
   AssetSetDTO,
 } from './AssetsType';
@@ -68,9 +69,7 @@ type SaveGroup = {
 // Result of slicing pending changes into save groups.
 type ChangeGrouping = {
   groups: SaveGroup[];
-  // checkConflicts cache — reused in apply() so the dialog is not shown twice.
   conflict_results: Map<HistoryRecord, RefactorConflictResult>;
-  // Apply-targets resolved ONCE in Phase 1 (against the pre-save children context, with the ref translated back through this batch's renames). Both checkConflicts and apply read this same list — detection and delivery can never disagree.
   targets: Map<HistoryRecord, RefactorTarget[]>;
 };
 
@@ -87,7 +86,6 @@ export type HistorySaveRequest = {
 
 export type HistorySaveResponse = {
   originals: AssetForEdit[];
-  // changeIds of the sent changes — for rollback and future undo.
   changeIds: string[];
 };
 
@@ -124,12 +122,6 @@ export abstract class AssetChanger {
   private _isSaving = false;
   private _isUndoRedoBusy: false | 'undo' | 'redo' = false;
 
-  /**
-   * The manager of the session this changer works in — server calls and the
-   * changeIds rollback go through it. `null` when there is no session (Dummy,
-   * specs): such a changer never reaches the server, so there is nothing to
-   * roll back. Implementations that hold a manager override this.
-   */
   protected get appManager(): IAppManager | null {
     return null;
   }
@@ -165,54 +157,68 @@ export abstract class AssetChanger {
       if (!assetId || visited.has(assetId)) continue;
       visited.add(assetId);
 
-      let hasChildren: boolean | null = null;
-      try {
-        hasChildren = await this._checkHasChildren(assetId);
-      } catch (err) {
-        // The hook is not supposed to throw (the Default override catches and reports), but if it does — the refactor would be skipped for this asset: report it instead of failing silently.
-        console.warn(
-          'AssetChanger: has-children check failed for',
-          assetId,
-          err,
-        );
-        const app_manager = this.appManager;
-        if (app_manager) {
-          this._notifyError(
-            app_manager,
-            app_manager.$t('refactor.errors.hasChildren'),
-          );
-        }
-        hasChildren = null;
-      }
-      if (!hasChildren) continue;
-
-      const has_refactor = records.some(
+      const marked = records.filter(
         (r) => r.assetId === assetId && r.refactorHandler !== undefined,
       );
-      if (!has_refactor) continue;
+      if (marked.length === 0) continue;
+      const needs_children = marked.some(
+        (r) => (r.refactorHandler?.contextScope ?? 'children') === 'children',
+      );
+      const needs_project = marked.some(
+        (r) => r.refactorHandler?.contextScope === 'project',
+      );
+
+      let hasChildren: boolean | null = null;
+      if (needs_children) {
+        try {
+          hasChildren = await this._checkHasChildren(assetId);
+        } catch (err) {
+          console.warn(
+            'AssetChanger: has-children check failed for',
+            assetId,
+            err,
+          );
+          const app_manager = this.appManager;
+          if (app_manager) {
+            this._notifyError(
+              app_manager,
+              app_manager.$t('refactor.errors.hasChildren'),
+            );
+          }
+          hasChildren = null;
+        }
+        if (!hasChildren && !needs_project) continue;
+      }
 
       let context: RefactorChangeContext | null = null;
-      try {
-        context = await this._loadRefactorContext(assetId);
-      } catch (err) {
-        console.warn(
-          'AssetChanger: refactor context load failed for',
-          assetId,
-          err,
-        );
+      if (hasChildren) {
+        try {
+          context = await this._loadRefactorContext(assetId);
+        } catch (err) {
+          console.warn(
+            'AssetChanger: refactor context load failed for',
+            assetId,
+            err,
+          );
+          const app_manager = this.appManager;
+          if (app_manager) {
+            this._notifyError(
+              app_manager,
+              app_manager.$t('refactor.errors.contextLoad'),
+            );
+          }
+          context = null;
+        }
+      }
+      if (!context && needs_project) {
         const app_manager = this.appManager;
         if (app_manager) {
-          this._notifyError(
-            app_manager,
-            app_manager.$t('refactor.errors.contextLoad'),
-          );
+          context = { appManager: app_manager, children: [] };
         }
-        context = null;
       }
       if (context) {
         contexts.set(assetId, context);
       }
-      // context === null → children are unavailable for this asset (none found, or loading failed with a report above): the save falls back to the regular path, children are not updated.
     }
     return contexts;
   }
@@ -346,12 +352,8 @@ export abstract class AssetChanger {
       }
     }
 
-    // Phase 1.5 — ONE aggregated dialog for the whole save: union of the
-    // conflicting children across all records (deduped by asset id); the
-    // decision maps back onto the conflicting records only — non-conflicting
-    // affects-records keep propagating.
     if (conflicted.length > 0) {
-      const union: AssetFullInstanceR[] = [];
+      const union: Array<AssetFullInstanceR | AssetLink> = [];
       const seen_ids = new Set<string>();
       for (const { detection } of conflicted) {
         for (const child of detection.conflicts) {
@@ -364,7 +366,6 @@ export abstract class AssetChanger {
       let answer: RefactorConflictResult =
         RefactorHandlerConflictResult.NO_CONFLICTS;
       if (union.length > 0) {
-        // All contexts share one appManager — same instance undo() rolls back with.
         const appManager = contexts.values().next().value!.appManager;
         answer =
           (await appManager
@@ -385,8 +386,6 @@ export abstract class AssetChanger {
           affects_map.set(record, false);
           continue;
         }
-        // NO_CONFLICTS → propagate (apply receives payload if provided, else null);
-        // a Record decision (e.g. {applyToAll:true}) travels to apply merged with payload.
         const decision =
           answer === RefactorHandlerConflictResult.NO_CONFLICTS
             ? (detection.payload ?? RefactorHandlerConflictResult.NO_CONFLICTS)
@@ -398,9 +397,6 @@ export abstract class AssetChanger {
       }
     }
 
-    // Phase 2 — slice into save groups (unchanged rules): Group-B records
-    // merge into the open batch; an affects-children record closes it and
-    // becomes a single-record group; groups never mix assets.
     const groups: SaveGroup[] = [];
     let current: SaveGroup | null = null;
     for (const record of records) {
@@ -430,12 +426,10 @@ export abstract class AssetChanger {
     grouping: ChangeGrouping,
     contexts: Map<string, RefactorChangeContext>,
   ): Promise<void> {
-    // All contexts share one appManager — it is also used for rollback.
     const any_context = contexts.values().next().value;
     assert(any_context);
     const appManager = any_context.appManager;
 
-    // Undo-reconstruction of cut records: the groups path must send it separately, otherwise _hasChangesInHistory stays true forever (looping re-saves).
     if (this._cutUndoForSaved.length > 0) {
       const cut_requests = new Map<string, AssetChangeContent[]>();
       for (const record of this._cutUndoForSaved) {
@@ -452,15 +446,13 @@ export abstract class AssetChanger {
           changes,
         })),
       );
-      // Cleared only after a successful send — on error the next saveChanges retries it.
+
       this._cutUndoForSaved = [];
     }
 
     for (const group of grouping.groups) {
-      // LIFO rollback of this group's save failure only (batch + applies); never stored on HistoryRecord — that holds apply changeIds only (see record.changeIds below).
       const group_change_ids: string[] = [];
       try {
-        // Step 2.2a: save the group batch
         const batch = new AssetChangeBatch();
         for (const record of group.records) {
           const change = record.redo;
@@ -472,13 +464,11 @@ export abstract class AssetChanger {
         ]);
         group_change_ids.push(...response.changeIds);
         if (response.originals.length === 0) {
-          // Default silently skips a request for a foreign assetId — such a silent group loss is unacceptable: fail loudly (rollback + throw).
           throw new Error(
             `AssetChanger: no original for saved asset ${group.assetId}`,
           );
         }
 
-        // Undo props of the group records: original = state BEFORE the group (Default copies it before makeAssetMultipleChange, groups run sequentially), assigned 1:1 per record like the regular path, skipping the batch merge; without them an immediate flush after undo cannot roll back the parent.
         const group_redos: AssetChangeContent[] = [];
         for (const record of group.records) {
           const change = record.redo;
@@ -491,9 +481,7 @@ export abstract class AssetChanger {
           group.records,
         );
 
-        // Step 2.2b: run the refactor against child assets
         for (const record of group.records) {
-          // By default a record carries no apply changeIds — redo→save must not inherit the previous iteration's value.
           record.changeIds = undefined;
           const handler = record.refactorHandler;
           if (!handler) continue;
@@ -573,12 +561,6 @@ export abstract class AssetChanger {
     }
   }
 
-  /**
-   * Surface a swallowed pipeline error to the user — the refactor code must
-   * never fail silently (a skipped context or a failed rollback changes data
-   * the user believes is consistent). `app_manager` is the manager of the
-   * affected session; when there is none (Dummy/specs) it degrades to console.
-   */
   protected _notifyError(
     app_manager: IAppManager | null,
     message: string,
@@ -618,7 +600,6 @@ export abstract class AssetChanger {
     }
   }
 
-  /** Resolve apply targets: own child copies only, addressed by their own name; inherited or missing blocks are not targeted (the server handles those). */
   private _resolveRefactorTargets(
     children: AssetFullInstanceR[],
     source_ref: string,
@@ -641,7 +622,6 @@ export abstract class AssetChanger {
     return targets;
   }
 
-  // Rebase change block keys from the parent ref to the apply-target ref.
   private _rebaseBlockChanges(
     changes: AssetChangeContent[],
     from_ref: string,
@@ -658,7 +638,6 @@ export abstract class AssetChanger {
     });
   }
 
-  // A successfully saved group advances the pointer so the next save does not resend it.
   private _advanceSavePointer(group: SaveGroup): void {
     const last_record = group.records[group.records.length - 1];
     if (!last_record) return;
@@ -758,22 +737,18 @@ export abstract class AssetChanger {
         const conflicting_children: AssetFullInstanceR[] = [];
         for (const child of change_info.children) {
           const block = child.blocks.find((b) => b.name === new_name);
-          // Inherited copies are reconciled by the server; only an own copy is diverging user data.
           if (block && isEffectivelyOwn(block))
             conflicting_children.push(child);
         }
         if (conflicting_children.length === 0) {
           return RefactorHandlerConflictResult.APPLY_SELF;
         }
-        // Conflicts found — report them; the pipeline aggregates detections
-        // from all records of the save into a single dialog.
         return { conflicts: conflicting_children };
       },
       async apply(
         change_info: RefactorApplyInfo,
         _conflict_result: Record<string, any> | null,
       ): Promise<{ changeIds: string[] }> {
-        // The record ref is @uuid of a block children do not have yet, so target resolution finds no targets and the send is a no-op — kept for the pipeline contract (NO_CONFLICTS/Record paths expect apply).
         return change_info.sendToTargets();
       },
     };
@@ -798,7 +773,6 @@ export abstract class AssetChanger {
   }
 
   deleteBlock(assetId: string, blockRef: string, opId?: number) {
-    // Deleting a block is Group A (A1: the same semantics for every block), so delegate to changeBlockParams — its built-in RefactorHandler already covers {delete}: conflict = the child's own copy would be lost, otherwise the delete propagates down the chain. The change content is identical ({blocks:{[ref]:{delete:true}}}).
     this.changeBlockParams(assetId, blockRef, { delete: true }, opId);
   }
 
@@ -889,15 +863,13 @@ export abstract class AssetChanger {
           }
           return RefactorHandlerConflictResult.NO_CONFLICTS;
         }
-        // Conflicts found — report them; the pipeline aggregates detections
-        // from all records of the save into a single dialog.
+
         return { conflicts: conflicting_children };
       },
       async apply(
         change_info: RefactorApplyInfo,
         _conflict_result: Record<string, any> | null,
       ): Promise<{ changeIds: string[] }> {
-        // Delivery infra (target resolution, ref rebase, send, changeIds, RefactorApplyError) lives in the pipeline; the block only builds change content — for A1 (rename/title/delete) it is identical for all targets, so just send it.
         return change_info.sendToTargets();
       },
     };
@@ -1155,20 +1127,19 @@ export abstract class AssetChanger {
         const undo_one = async (p: number) => {
           const record = this._history[p];
           if (typeof record.undo === 'function') {
-            // executeTask: its own queue with the save inside — as before.
             await execute_undo_task(p);
             return;
           }
           if (record.changeIds && record.changeIds.length > 0) {
-            // Refactor: physically roll back the children's apply changes (LIFO, best-effort — regular and non-regular undo share one mechanism).
             const app_manager = this.appManager;
-            assert(app_manager, 'No app manager to roll the changeIds back with');
+            assert(
+              app_manager,
+              'No app manager to roll the changeIds back with',
+            );
             await this._rollbackChangeIds(app_manager, record.changeIds);
-            // Invalidate, otherwise redo → undo would roll back the same changeIds again (the server is already rolled back).
             record.changeIds = undefined;
             refactor_touched = true;
           }
-          // Regular records (no changeIds): no server call — the pointer moves below, pending goes out with the next save.
         };
 
         await undo_one(new_p);
@@ -1180,7 +1151,6 @@ export abstract class AssetChanger {
         this._historyPointer = new_p;
 
         if (refactor_touched) {
-          // "Pointer rolled back + save ran immediately": the pending reverse batch (parent undo props) is sent to the server right away so parent and children end up rolled back together.
           await this.saveChanges();
         }
 

@@ -17,22 +17,23 @@
                 class="GameDesignMenu-header-search"
                 :placeholder="$t('gddPage.menu.replaceFind') + '...'"
                 autofocus
+                @update:model-value="onReplaceParamsChanged"
               ></ims-input>
               <button
                 type="button"
                 class="is-input GameDesignMenu-header-replaceButton"
                 :class="{ 'is-active': wholeProp }"
                 :title="$t('gddPage.menu.replaceWhole')"
-                @click="wholeProp = !wholeProp"
+                @click="setWholeProp(!wholeProp)"
               >
                 <i class="ri-equal-fill GameDesignMenu-header-replaceIcon"></i>
               </button>
               <button
                 type="button"
                 class="is-input GameDesignMenu-header-replaceButton"
-                :class="{ 'is-active': ignoreCase }"
-                :title="$t('gddPage.menu.replaceIgnoreCase')"
-                @click="ignoreCase = !ignoreCase"
+                :class="{ 'is-active': matchCase }"
+                :title="$t('gddPage.menu.replaceMatchCase')"
+                @click="setMatchCase(!matchCase)"
               >
                 <span class="GameDesignMenu-header-replaceIcon">Aa</span>
               </button>
@@ -185,7 +186,7 @@ export default defineComponent({
       findValue: '',
       replaceValue: '',
       wholeProp: false,
-      ignoreCase: false,
+      matchCase: false,
       replacing: false,
     };
   },
@@ -340,6 +341,28 @@ export default defineComponent({
         | undefined;
       input?.emitChange();
     },
+    onReplaceParamsChanged() {
+      if (!this.replaceMode) return;
+      this.syncReplaceState();
+    },
+    setWholeProp(val: boolean) {
+      this.wholeProp = val;
+      this.onReplaceParamsChanged();
+    },
+    setMatchCase(val: boolean) {
+      this.matchCase = val;
+      this.onReplaceParamsChanged();
+    },
+    syncReplaceState() {
+      const vm = this.gddVM;
+      if (!vm) return;
+      vm.setReplaceState({
+        mode: this.replaceMode,
+        find: this.findValue,
+        wholeProp: this.wholeProp,
+        matchCase: this.matchCase,
+      });
+    },
     toggleReplaceMode() {
       const vm = this.gddVM;
       if (!vm) return;
@@ -347,15 +370,23 @@ export default defineComponent({
       if (this.replaceMode) {
         const where_str = (this.searchValue?.Str ?? '').trim();
         const find_str = this.findValue.trim();
+        this.replaceMode = false;
+        vm.replaceMode = false;
+        vm.replaceFindText = '';
+        vm.replaceWholeProp = this.wholeProp;
+        vm.replaceMatchCase = this.matchCase;
         vm.setSearchFromExpression(
           [where_str, find_str].filter((part) => part).join(' '),
         );
-        this.replaceMode = false;
       } else {
         const { find, where } = splitTopLevelQuery(this.searchValue?.Str ?? '');
         this.findValue = find;
-        vm.setSearchFromExpression(where);
         this.replaceMode = true;
+        vm.replaceMode = true;
+        vm.replaceFindText = find;
+        vm.replaceWholeProp = this.wholeProp;
+        vm.replaceMatchCase = this.matchCase;
+        vm.setSearchFromExpression(where);
       }
     },
     async doReplaceAll() {
@@ -366,7 +397,7 @@ export default defineComponent({
         this.flushSearch();
         await vm.replaceAllInSearch(this.findValue, this.replaceValue, {
           wholeProp: this.wholeProp,
-          ignoreCase: this.ignoreCase,
+          ignoreCase: !this.matchCase,
         });
       } finally {
         this.replacing = false;

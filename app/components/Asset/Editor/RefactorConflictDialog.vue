@@ -58,13 +58,16 @@ import AssetLink from '../AssetLink.vue';
 import type { DialogInterface } from '../../../logic/managers/DialogManager';
 import { RefactorHandlerConflictResult } from '../../../logic/types/RefactorHandler';
 import type { AssetFullInstanceR } from '../../../logic/types/AssetFullInstance';
+import type { AssetLink as AssetLinkData } from '../../../logic/types/AssetsType';
 import type { ProjectFullInfo } from '../../../logic/types/ProjectTypes';
 import ProjectManager from '../../../logic/managers/ProjectManager';
 
 const MAX_VISIBLE_ASSETS = 3;
 
+type ConflictAsset = AssetFullInstanceR | AssetLinkData;
+
 type DialogProps = {
-  conflictingAssets: AssetFullInstanceR[];
+  conflictingAssets: ConflictAsset[];
 };
 
 type DialogResult = RefactorHandlerConflictResult | Record<string, any>;
@@ -82,13 +85,13 @@ export default defineComponent({
     },
   },
   computed: {
-    conflictingAssets(): AssetFullInstanceR[] {
+    conflictingAssets(): ConflictAsset[] {
       return this.dialog.state.conflictingAssets;
     },
     projectInfo(): ProjectFullInfo | null {
       return this.$getAppManager().get(ProjectManager).getProjectInfo();
     },
-    visibleAssets(): AssetFullInstanceR[] {
+    visibleAssets(): ConflictAsset[] {
       return this.conflictingAssets.slice(0, MAX_VISIBLE_ASSETS);
     },
     hiddenAssetsCount(): number {
@@ -118,16 +121,21 @@ export default defineComponent({
 <style lang="scss" rel="stylesheet/scss" scoped>
 @use '$style/Form';
 
+.Dialog-message {
+  margin-bottom: 4px;
+}
+
 .RefactorConflictDialog-assets {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  margin-bottom: 10px;
+  margin-bottom: 20px;
 }
 
 .RefactorConflictDialog-assetLink {
   color: var(--local-link-color);
+  text-decoration: none;
 }
 
 .RefactorConflictDialog-more {

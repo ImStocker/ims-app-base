@@ -141,6 +141,7 @@ import type { UploadingJob } from '#logic/managers/EditorManager';
 import EditorManager from '#logic/managers/EditorManager';
 import { getNextIndexWithTimestamp } from '#components/Asset/Editor/blockUtils';
 import { VideoFileExts } from './GalleryBlock';
+import { galleryRefactor } from './galleryRefactor';
 
 const AllowedExtensions = new Set([
   'jpg',
@@ -585,6 +586,7 @@ export default defineComponent({
           null,
           `__slots\\${item.key}\\name`,
           op,
+          galleryRefactor,
         );
         this.assetChanger.renameBlockPropKeys(
           this.resolvedBlock.assetId,
@@ -595,6 +597,7 @@ export default defineComponent({
             [`${item.key}`]: `${new_key}`,
           },
           op,
+          galleryRefactor,
         );
         this.save();
         return;
@@ -611,6 +614,7 @@ export default defineComponent({
             [`__slots\\${item.key}`]: `__slots\\${new_key}`,
           },
           op,
+          galleryRefactor,
         );
       }
       this.assetChanger.setBlockPropKey(
@@ -620,6 +624,7 @@ export default defineComponent({
         `__slots\\${new_key}\\name`,
         trimmed,
         op,
+        galleryRefactor,
       );
       this.save();
     },
@@ -676,6 +681,7 @@ export default defineComponent({
             null,
             [item.key, `__slots\\${item.key}`],
             op,
+            galleryRefactor,
           );
           this.save();
         });

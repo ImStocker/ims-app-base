@@ -104,10 +104,12 @@ import {
   isPropInherited,
   makeBlockRef,
   normalizeAssetPropPart,
+  type AssetProps,
 } from '../../../logic/types/Props';
 import type { ResolvedAssetBlock } from '../../../logic/utils/assets';
 import UiManager from '../../../logic/managers/UiManager';
 import CaptionString from '../../Common/CaptionString.vue';
+import { enumRefactor } from './enumRefactor';
 
 export default defineComponent({
   name: 'EnumEditorItem',
@@ -170,24 +172,21 @@ export default defineComponent({
           return;
         }
         const op_id = this.assetChanger.makeOpId();
+        const changed: AssetProps = {};
         if (this.mainEditItem.name !== this.item.name) {
-          this.assetChanger.setBlockPropKey(
-            this.block.assetId,
-            makeBlockRef(this.block),
-            null,
-            `items\\${this.item.index}\\name`,
-            this.mainEditItem.name,
-            op_id,
-          );
+          changed[`items\\${this.item.index}\\name`] = this.mainEditItem.name;
         }
         if (this.mainEditItem.title !== this.item.title) {
-          this.assetChanger.setBlockPropKey(
+          changed[`items\\${this.item.index}\\title`] = this.mainEditItem.title;
+        }
+        if (Object.keys(changed).length > 0) {
+          this.assetChanger.setBlockPropKeys(
             this.block.assetId,
             makeBlockRef(this.block),
             null,
-            `items\\${this.item.index}\\title`,
-            this.mainEditItem.title,
+            changed,
             op_id,
+            enumRefactor,
           );
         }
       }

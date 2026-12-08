@@ -17,6 +17,7 @@ import {
   createEmptyAssetFullResult,
   type AssetPreviewInfo,
   type AssetsChangeResult,
+  type AssetsFindResult,
   type AssetMoveResult,
   type AssetFull,
   type AssetMoveParams,
@@ -68,7 +69,10 @@ import type {
   AssetHistoryDTO,
 } from '../types/AssetHistory';
 import Subscriber from '../types/Subscriber';
-import type { AssetPropsSelection } from '../types/PropsSelection';
+import type {
+  AssetPropsSelection,
+  AssetPropsSelectionOrder,
+} from '../types/PropsSelection';
 import {
   AssetPropWhereOpKind,
   type AssetPropWhere,
@@ -1213,6 +1217,24 @@ export default class CreatorAssetManager extends AppSubManagerBase {
       wTchIds: res.touchedWIds,
       instigator: this._getCurrentUserInstigator(),
     });
+    return res;
+  }
+
+  async findAssets(
+    params: {
+      where?: AssetWhereParams;
+      find: AssetProps;
+      count?: number;
+      offset?: number;
+      order?: AssetPropsSelectionOrder[];
+      options?: { wholeProp?: boolean; ignoreCase?: boolean };
+    },
+    options?: { pid?: string },
+  ): Promise<AssetsFindResult> {
+    assert(this._projectDatabase, 'Not inited');
+    assert(this._shortAssetsCache, 'Not inited');
+    const res = await this._projectDatabase.assetsFind(params, options);
+    this.updateShortAssetsCache(Object.values(res.objects.assetShorts));
     return res;
   }
 

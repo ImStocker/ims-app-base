@@ -43,6 +43,7 @@ import type { AssetPropWhere } from '../types/PropsWhere';
 import {
   convertFilterExprToPropWhere,
   parseFilterExpression,
+  splitTopLevelQuery,
 } from '../expression/filter/filterExpression';
 import ChangeCollectionTypeDialog from '../../components/Asset/ChangeCollectionTypeDialog.vue';
 import SelectAssetIconDialog from '../../components/Asset/SelectAssetIconDialog.vue';
@@ -72,6 +73,10 @@ export class GameDesignMenuVM extends ProjectTreePresenterVM {
     items: [] as ProjectTreeSelectedItem[],
   });
   private _stopRouteWatch: (() => void) | null = null;
+  public replaceMode = false;
+  public replaceFindText = '';
+  public replaceWholeProp = false;
+  public replaceMatchCase = false;
 
   constructor(
     appManager: IAppManager,
@@ -104,9 +109,62 @@ export class GameDesignMenuVM extends ProjectTreePresenterVM {
     this.setOptions(this._getTreePresenterOptions());
   }
 
-  public getSearchWhere(): AssetPropWhere {
+  private _parseWhereExpr(expr: string): AssetPropWhere {
+    const source = (expr ?? '').trim();
+    if (!source) return {};
+    try {
+      const parsed = parseFilterExpression(source);
+      if (parsed) return convertFilterExprToPropWhere(parsed);
+    } catch {
+      return { query: source };
+    }
+    return { query: source };
+  }
+
+  private _getSearchParts(): { findText: string; where: AssetPropWhere } {
+    const raw = this.searchValue?.Str ?? '';
+    const { find, where } = splitTopLevelQuery(raw);
+    const findText = (this.replaceMode ? this.replaceFindText : find).trim();
+    const whereExpr = (this.replaceMode ? raw : where).trim();
+    return { findText, where: this._parseWhereExpr(whereExpr) };
+  }
+
+  public getSearchFindProps(): AssetProps | null {
+    const { findText } = this._getSearchParts();
+    return findText ? { '': findText } : null;
+  }
+
+  public getSearchFindOptions(): { wholeProp?: boolean; ignoreCase?: boolean } {
+    if (!this.replaceMode) {
+      return { wholeProp: false, ignoreCase: true };
+    }
     return {
-      ...(this.searchValue ? this.searchValue.Where : {}),
+      wholeProp: this.replaceWholeProp,
+      ignoreCase: !this.replaceMatchCase,
+    };
+  }
+
+  public splitCurrentSearch(): { find: string; where: string } {
+    return splitTopLevelQuery(this.searchValue?.Str ?? '');
+  }
+
+  public setReplaceState(state: {
+    mode: boolean;
+    find: string;
+    wholeProp: boolean;
+    matchCase: boolean;
+  }) {
+    this.replaceMode = state.mode;
+    this.replaceFindText = state.find;
+    this.replaceWholeProp = state.wholeProp;
+    this.replaceMatchCase = state.matchCase;
+    this.setOptions(this._getTreePresenterOptions());
+  }
+
+  public getSearchWhere(): AssetPropWhere {
+    const { where } = this._getSearchParts();
+    return {
+      ...where,
       issystem: false,
       workspaceids: this.rootWorkspaceId,
     };
@@ -148,13 +206,48 @@ export class GameDesignMenuVM extends ProjectTreePresenterVM {
     if (!find_text || !replace_value.trim()) return false;
 
     const where = this.getSearchWhere();
+    const find_pattern: AssetProps = { '': find_text };
+
+    const find_options = options ?? this.getSearchFindOptions() ?? undefined;
+
+    // Preview: ask the database how many matches the replace would touch
+    const preview = await this.appManager.get(UiManager).doTask(() =>
+      this.appManager.get(CreatorAssetManager).findAssets({
+        where,
+        find: find_pattern,
+        options: find_options,
+      }),
+    );
+    if (!preview.success) return false;
+
+    const found_num = preview.result.ids.length;
+    if (found_num === 0) {
+      this.appManager
+        .get(UiManager)
+        .showSuccess(this.appManager.$t('gddPage.menu.replaceNothing'));
+      return true;
+    }
+
+    const confirmed = await this.appManager
+      .get(DialogManager)
+      .show(ConfirmDialog, {
+        header: this.appManager.$t('gddPage.menu.replaceConfirmHeader'),
+        message: this.appManager.$t(
+          preview.result.more
+            ? 'gddPage.menu.replaceConfirmMore'
+            : 'gddPage.menu.replaceConfirm',
+          { num: found_num },
+        ),
+        yesCaption: this.appManager.$t('gddPage.menu.replaceAll'),
+      });
+    if (!confirmed) return false;
 
     const res = await this.appManager.get(UiManager).doTask(() =>
       this.appManager.get(CreatorAssetManager).changeAssetsReplace({
         where,
-        find: { '': find_text },
+        find: find_pattern,
         replace: { '': replace_value },
-        options,
+        options: find_options,
       }),
     );
     if (!res.success) return false;
@@ -188,9 +281,18 @@ export class GameDesignMenuVM extends ProjectTreePresenterVM {
   }
 
   private _getTreePresenterOptions(): ProjectTreePresenterVMOptions {
+    const { findText, where } = this._getSearchParts();
+    const hasSearch = !!(findText || (this.searchValue?.Str ?? '').trim());
     return {
-      showWorkspaceTree: !this.searchValue,
-      assetWhere: this.getSearchWhere(),
+      showWorkspaceTree: !hasSearch,
+      assetWhere: {
+        ...where,
+        ...(findText ? { query: findText } : {}),
+        issystem: false,
+        workspaceids: this.rootWorkspaceId,
+      },
+      find: findText ? { '': findText } : null,
+      findOptions: this.getSearchFindOptions(),
       allowDragChange: true,
       additionalOptions: [],
       allowSelectWorkspaces: true,

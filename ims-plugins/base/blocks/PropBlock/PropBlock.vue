@@ -168,6 +168,9 @@ export default defineComponent({
         this.displayMode === 'normal' && this.rights === AssetRights.FULL_ACCESS
       );
     },
+    isInherited(): boolean {
+      return !!this.resolvedBlock.inherited;
+    },
     propContextMenu(): MenuListItem[] {
       const items: MenuListItem[] = [];
       if (this.displayMode === 'normal' && this.canRename) {
@@ -286,7 +289,7 @@ export default defineComponent({
       const changes: { title?: string | null; name?: string | null } = {
         title: new_title,
       };
-      if (by_title_key && new_title) {
+      if (by_title_key && new_title && !this.isInherited) {
         const new_name = normalizeAssetPropPart(new_title);
         if (new_name !== this.resolvedBlock.name) {
           changes.name = new_name;
@@ -299,6 +302,7 @@ export default defineComponent({
       );
     },
     async changeServiceName() {
+      if (this.isInherited) return;
       const new_name_raw = await this.$getAppManager()
         .get(DialogManager)
         .show(AssetServiceNameDialog, {
@@ -415,6 +419,10 @@ export default defineComponent({
     validateRenameValue(value: string): string | null {
       const new_title = value.trim();
       if (!new_title) return null;
+      // An inherited block keeps its service name, so there is nothing to
+      // validate — and validating would wrongly block the title rename on a
+      // name collision that can never be written anyway.
+      if (this.isInherited) return null;
       const by_title_key =
         !this.resolvedBlock.name ||
         normalizeAssetPropPart(this.title) === this.resolvedBlock.name;
