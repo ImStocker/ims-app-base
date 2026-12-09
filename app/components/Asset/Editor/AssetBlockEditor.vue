@@ -111,6 +111,7 @@
             :from-list-edge="'bottom'"
             :allow-add-blocks="canAddBlocks"
             @create-block="createBlock($event)"
+            @paste-blocks="pasteBlocksFromClipboard"
           ></editor-block-separator>
         </template>
       </sortable-list>
