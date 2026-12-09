@@ -21,6 +21,7 @@
         v-for="subField of subFields"
         :key="subField.propKey"
         class="StructFieldValueEditor-row"
+        :class="{ 'is-multiple-value': subField.multiple }"
       >
         <div class="StructFieldValueEditor-row-title">
           <span
@@ -205,11 +206,23 @@ export default defineComponent({
 
 .StructFieldValueEditor-row {
   display: flex;
-  align-items: center;
   padding: 2px 0;
 
   &:not(:last-child) {
     border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  }
+}
+
+.StructFieldValueEditor-row {
+  &.is-multiple-value {
+    flex-direction: column;
+    .StructFieldValueEditor-row-title {
+      margin-bottom: 5px;
+    }
+    margin-bottom: 5px;
+  }
+  &:not(.is-multiple-value) {
+    align-items: flex-start;
   }
 }
 

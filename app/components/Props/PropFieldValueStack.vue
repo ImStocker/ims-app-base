@@ -1,5 +1,5 @@
 <template>
-  <div class="PropFieldValueStack">
+  <div class="PropFieldValueStack" :class="{ 'is-multiple': field.multiple }">
     <template v-if="!field.multiple">
       <div class="PropFieldValueStack-item">
         <prop-field-value
@@ -53,6 +53,9 @@
         :key="ent.index"
         class="PropFieldValueStack-item"
       >
+        <div class="PropFieldValueStack-item-num">
+          {{ ent.index + 1 }}
+        </div>
         <prop-field-value
           ref="prop-field-values"
           class="PropFieldValueStack-item-value"
@@ -325,11 +328,30 @@ export default defineComponent({
 <style lang="scss" rel="stylesheet/scss" scoped>
 .PropFieldValueStack-item {
   display: flex;
-  align-items: flex-start;
 
   &:not(:last-child) {
-    border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+    border-bottom: 1px solid var(--local-border-color);
   }
+}
+
+.PropFieldValueStack {
+  &.is-multiple {
+    flex-direction: column;
+    border: 1px solid var(--local-border-color);
+    border-radius: 4px;
+  }
+  &:not(.is-multiple) {
+    align-items: flex-start;
+  }
+}
+
+.PropFieldValueStack-item-num {
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--local-sub-text-color);
+  font-weight: 500;
 }
 
 .PropFieldValueStack-item-value {
@@ -347,6 +369,24 @@ export default defineComponent({
 
 .PropFieldValueStack-add {
   padding: 4px 5px;
+}
+.PropFieldValueStack-add-button {
+  padding: 5px 10px;
+  border: 1.5px dashed var(--local-border-color);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+  color: var(--local-sub-text-color);
+  background: transparent;
+
+  &:hover {
+    color: var(--local-text-color);
+    border-color: var(--local-border-color);
+    background: var(--button-bg-color-hover);
+  }
 }
 
 .PropFieldValueStack-add-button {
