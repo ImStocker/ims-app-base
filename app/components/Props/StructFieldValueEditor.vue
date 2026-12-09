@@ -21,9 +21,15 @@
         v-for="subField of subFields"
         :key="subField.propKey"
         class="StructFieldValueEditor-row"
-        :class="{ 'is-multiple-value': subField.multiple }"
+        :class="{
+          'is-multiple-value': subField.multiple,
+          'is-struct-value': subField.type === 'struct',
+        }"
       >
-        <div class="StructFieldValueEditor-row-title">
+        <div
+          class="StructFieldValueEditor-row-title"
+          @click="focusField(subField)"
+        >
           <span
             class="StructFieldValueEditor-row-title-dot field-type-dot"
             :class="getFieldTypeDotClass(subField.type)"
@@ -32,6 +38,7 @@
         </div>
         <div class="StructFieldValueEditor-row-value">
           <prop-field-value-stack
+            :ref="(el) => setFieldRef(subField, el)"
             :form-state="formState"
             :edit-mode="editMode"
             :field="subField"
@@ -106,6 +113,12 @@ export default defineComponent({
       loading: true,
       loadingError: null as string | null,
       loadedType: null as AssetFullInstanceR | null,
+      fieldRefs: new Map<
+        string,
+        {
+          component: InstanceType<typeof PropFieldValueStack>;
+        }
+      >(),
     };
   },
   computed: {
@@ -177,6 +190,19 @@ export default defineComponent({
         }
       }
     },
+    focusField(field: PropsFormFieldDef) {
+      const ref = this.fieldRefs.get(field.propKey);
+      if (!ref) return;
+      ref.component.focus();
+    },
+    setFieldRef(field: PropsFormFieldDef, el: any) {
+      if (!el) this.fieldRefs.delete(field.propKey);
+      else {
+        this.fieldRefs.set(field.propKey, {
+          component: el,
+        });
+      }
+    },
   },
 });
 </script>
@@ -214,15 +240,24 @@ export default defineComponent({
 }
 
 .StructFieldValueEditor-row {
-  &.is-multiple-value {
+  &.is-multiple-value,
+  &.is-struct-value {
     flex-direction: column;
-    .StructFieldValueEditor-row-title {
+    & > .StructFieldValueEditor-row-title {
       margin-bottom: 5px;
     }
     margin-bottom: 5px;
   }
-  &:not(.is-multiple-value) {
-    align-items: flex-start;
+  &:not(.is-multiple-value):not(.is-struct-value) {
+    align-items: center;
+  }
+}
+
+.StructFieldValueEditor-row.is-struct-value {
+  & > .StructFieldValueEditor-row-value {
+    border: 1px solid var(--local-border-color);
+    border-radius: 4px;
+    padding: 4px 10px;
   }
 }
 
