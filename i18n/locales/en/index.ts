@@ -305,6 +305,7 @@ export default {
       replaceDone: 'Replaced in {num} elements',
       replaceNothing: 'Nothing to replace',
       replaceUndo: 'Undo',
+      replaceWhere: 'Where',
       noResults: 'Nothing found',
       empty: 'Nothing yet',
       noSubFolders: 'No subfolders yet',

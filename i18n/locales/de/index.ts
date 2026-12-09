@@ -307,6 +307,7 @@ export default {
       replaceDone: 'In {num} Elementen ersetzt',
       replaceNothing: 'Nichts zu ersetzen',
       replaceUndo: 'Rückgängig',
+      replaceWhere: 'Wo',
       noResults: 'Nichts gefunden',
       empty: 'Noch nichts vorhanden',
       noSubFolders: 'Noch keine Unterordner',

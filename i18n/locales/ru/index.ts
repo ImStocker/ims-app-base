@@ -315,6 +315,7 @@ export default {
       replaceDone: 'Заменено в {num} элементах',
       replaceNothing: 'Нечего заменять',
       replaceUndo: 'Отменить',
+      replaceWhere: 'Где',
       noResults: 'Ничего не найдено',
       empty: 'Пока ничего нет',
       noSubFolders: 'Вложенных папок пока нет',

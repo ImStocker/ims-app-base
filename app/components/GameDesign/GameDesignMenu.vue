@@ -43,6 +43,11 @@
                 ref="searchInput"
                 v-model="searchValue"
                 class="GameDesignMenu-header-search"
+                :placeholder="
+                  replaceMode
+                    ? $t('gddPage.menu.replaceWhere')
+                    : $t('gddPage.menu.search')
+                "
               ></project-tree-search>
               <button
                 type="button"
