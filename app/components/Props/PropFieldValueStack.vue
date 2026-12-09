@@ -365,6 +365,7 @@ export default defineComponent({
 .PropFieldValueStack-delete {
   margin-top: 2px;
   margin-left: 5px;
+  color: var(--local-sub-text-color);
 }
 
 .PropFieldValueStack-add {
