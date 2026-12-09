@@ -18,7 +18,15 @@
     @click="linkClick"
   >
     <span class="FilePresenter-linkContent">
-      <i class="FilePresenter-icon" :class="fileInfo?.icon"></i>
+      <img
+        v-if="showImagePreview"
+        class="FilePresenter-preview"
+        :src="fileInfo?.link ?? undefined"
+        :alt="fileTitleParts.base"
+        draggable="false"
+        @error="onPreviewError"
+      />
+      <i v-else class="FilePresenter-icon" :class="fileInfo?.icon"></i>
       <span class="FilePresenter-basename">{{ fileTitleParts.base }}</span>
       <span class="FilePresenter-extname">{{ fileTitleParts.ext }}</span>
     </span>
@@ -120,6 +128,7 @@ export default defineComponent({
   data() {
     return {
       playbackError: false,
+      previewError: false,
     };
   },
   computed: {
@@ -192,6 +201,11 @@ export default defineComponent({
       if (!this.fileValue) return false;
       return !this.displayAsLink;
     },
+    showImagePreview() {
+      if (this.previewError) return false;
+      if (this.fileInfo?.inlineType !== 'img') return false;
+      return !!this.fileInfo?.link;
+    },
     fileInfo() {
       return this.fileValue
         ? useFilePresenterParams(this.fileValue, this.thumbParams ?? undefined)
@@ -201,9 +215,13 @@ export default defineComponent({
   watch: {
     fileId() {
       this.playbackError = false;
+      this.previewError = false;
     },
   },
   methods: {
+    onPreviewError() {
+      this.previewError = true;
+    },
     onMediaError() {
       this.playbackError = true;
       this.$emit('error');
@@ -285,6 +303,15 @@ export default defineComponent({
 }
 .FilePresenter-icon {
   margin-right: 5px;
+}
+
+.FilePresenter-preview {
+  width: 1.4em;
+  height: 1.4em;
+  margin-right: 5px;
+  object-fit: cover;
+  border-radius: 4px;
+  background-color: var(--local-border-color);
 }
 
 .FilePresenter-basename {
